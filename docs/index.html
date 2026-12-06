@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrashPanda — cheapskate search data poisoner</title>
+<meta name="description" content="An open, plain-Python search data poisoner that drives your real browser to tank your value to advertisers. Inspired by FrankOS, rebuilt system-agnostic.">
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#12151a; --ink:#e8e6df; --dim:#9aa0aa;
+    --accent:#6d4aff; --green:#3fb27f; --line:#232830;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.65 ui-monospace,'JetBrains Mono','Fira Code',Menlo,Consolas,monospace;}
+  .wrap{max-width:880px;margin:0 auto;padding:48px 24px 80px}
+  header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:36px}
+  .kicker{color:var(--accent);letter-spacing:.18em;text-transform:uppercase;font-size:.78rem;margin:0 0 10px}
+  h1{font-size:clamp(1.6rem,4vw,2.4rem);margin:0 0 8px;line-height:1.2}
+  .sub{color:var(--dim);margin:0 0 18px;max-width:60ch}
+  .badges span{display:inline-block;border:1px solid var(--line);border-radius:999px;
+       padding:3px 12px;margin:4px 6px 0 0;font-size:.78rem;color:var(--dim)}
+  .badges .live{color:var(--green);border-color:var(--green)}
+  section{margin:36px 0}
+  h2{font-size:1.05rem;color:var(--accent);margin:0 0 14px}
+  p{margin:0 0 14px;max-width:72ch}
+  ul,ol{padding-left:22px;max-width:70ch}
+  li{margin:6px 0}
+  a{color:var(--accent)}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+      padding:16px 18px;overflow-x:auto;font-size:.88rem;line-height:1.55}
+  code{color:#c9b8ff}
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:18px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card h3{margin:0 0 6px;font-size:.95rem}
+  .card p{margin:0;color:var(--dim);font-size:.88rem}
+  .console{background:#000;border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+      font-size:.8rem;color:#9fd6a8;overflow-x:auto;white-space:pre}
+  .console .c{color:#5b6270}
+  .dash{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+      padding:14px 18px;font-size:.85rem;overflow-x:auto;white-space:pre;color:var(--ink)}
+  footer{border-top:1px solid var(--line);margin-top:56px;padding-top:22px;
+      color:var(--dim);font-size:.8rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="kicker">Station dock · Applications</p>
+  <h1>TrashPanda 🦝</h1>
+  <p class="sub">A search data poisoner that drives your <em>real</em> browser, making your ad profile
+  look like an obsessive cheapskate — worthless to advertisers, harmless to you.</p>
+  <div class="badges">
+    <span class="live">● Python 3 · stdlib only</span>
+    <span>System-agnostic</span>
+    <span>Drives real Brave tabs</span>
+    <span>No automation flags</span>
+    <span>Apache-2.0</span>
+  </div>
+</header>
+
+<section>
+  <h2>Why this exists</h2>
+  <p>An influencer shipped a tool like this (FrankOS) as a closed, unsigned, macOS-only
+  binary. Good idea, wrong packaging. TrashPanda is the open rewrite: one plain-Python
+  file, no dependencies, runs in any shell on any OS, and you can read every line
+  before you trust it with your browser.</p>
+</section>
+
+<section>
+  <h2>The trick: no automation</h2>
+  <p>Modern Chromium refuses automation hooks against your real, logged-in profile —
+  so this tool doesn't automate anything. It opens each search as an ordinary
+  <strong>browser tab</strong> in your already-running Brave, piggy-backing on your
+  real fingerprint, cookies, and advertising ID:</p>
+  <ul>
+    <li>No Selenium, no CDP, no <code>navigator.webdriver</code> — zero automation signature</li>
+    <li>Real fingerprint + real ad ID = the poison lands on <em>your actual profile</em></li>
+    <li>Randomized human-rhythm pauses (35–220&nbsp;s), multi-session days, long naps</li>
+    <li>Hard tab budget per session; you close tabs by hand — the deliberate trade-off</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Sample output</h2>
+  <div class="console"><span class="c">$</span> ./trashpanda.py --dry-run
+<span class="c">==========================================================================</span>
+ TRASHPANDA v0.1 — turning your ad profile into yard-sale confetti
+<span class="c">==========================================================================</span>
+
+&gt;&gt;&gt; session 1/1 (4 searches + browse wave)
+  [1] BROWSE: https://www.coupons.com/
+  [2] SEARCH (duckduckgo): extreme couponing air filter beginners
+  [3] SEARCH (bing): menards promo code that actually works
+  [4] SEARCH (google): what time does cvs mark down meat
+  [5] SEARCH (bing): ikea coupon code 50 percent off
+  [6] BROWSE: https://couponfollow.com/
+
+<span class="c">DRY RUN — no tabs were opened, no state saved.</span></div>
+</section>
+
+<section>
+  <h2>Lifetime dashboard</h2>
+  <div class="dash">TRASHPANDA — session 4 LIVE  |  personality: cheapskate
+------------------------------------------------------------------------
+ lifetime queries :      23
+   google         :       9  [####......]  39%
+   bing           :      10  [####......]  43%
+   duckduckgo     :       4  [##........]  17%
+ browse visits    :       8
+ sessions run     :       4
+ tabs opened (all):      31
+------------------------------------------------------------------------</div>
+</section>
+
+<section>
+  <h2>What it cannot touch (by design)</h2>
+  <div class="grid">
+    <div class="card"><h3>Credit scores</h3><p>Bureaus never ingest browsing data. Thrifty + 800 FICO is a coherent archetype: hated by advertisers, beloved by lenders.</p></div>
+    <div class="card"><h3>Background checks</h3><p>Courthouse and state records don't care what you searched. The poison stays in the ad-tech pipeline.</p></div>
+    <div class="card"><h3>Fraud-detection edges</h3><p>Deliberately no touching identity-verification layers. Don't poison courthouse records. Seriously.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Get it</h2>
+  <pre><code>git clone https://github.com/orbitmechanic/trashpanda.git
+cd trashpanda
+./trashpanda.py --dry-run    # see the plan first
+./trashpanda.py             # …then let the raccoon loose</code></pre>
+  <p><a href="https://github.com/orbitmechanic/trashpanda">Source on GitHub →</a></p>
+</section>
+
+<footer>
+  Part of the <a href="https://orbitmechanic.github.io/">Gallifrey Station</a> Applications fleet.
+  Apache-2.0. A privacy countermeasure experiment — you are responsible for
+  complying with the terms of service of any site it visits.
+</footer>
+
+</div>
+</body>
+</html>
