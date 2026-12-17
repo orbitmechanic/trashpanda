@@ -15,6 +15,7 @@ Usage:
     ./trashpanda.py --dry-run      # print the plan, open nothing
     ./trashpanda.py --sessions 5    # override session count
     ./trashpanda.py --personality cheapskate
+    ./trashpanda.py --forever     # run every day, hibernate overnight
 """
 
 import argparse
@@ -25,7 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 # ----------------------------------------------------------------------------
@@ -43,6 +44,11 @@ DEFAULT_SESSIONS_PER_DAY = 3
 
 # Pause between tab spawns, in seconds (randomized per action).
 PAUSE_RANGE_SEC = (35, 220)
+
+# Awake hours: sessions only run, pause, or nap inside this window. Matches a
+# retiree's rhythm so nothing fires while a real human would be asleep.
+AWAKE_START_HOUR = 7
+AWAKE_END_HOUR = 22
 
 PERSONALITIES = {
 
@@ -286,7 +292,7 @@ def render_action(action, num):
 def brave_command():
     """Locate Brave, honoring common binary names and distro paths."""
     for name in ("brave", "brave-browser", "brave-browser-stable",
-                 "com.brave.Browser"):
+                 "com.brave.Browser", "brave-origin"):
         p = shutil.which(name)
         if p:
             return p
@@ -314,7 +320,7 @@ def spawn_with_pause(cmd, url, action_desc):
     pause = random.uniform(*PAUSE_RANGE_SEC)
     print(f"      next action in {pause:.0f}s ...", flush=True)
     try:
-        time.sleep(pause)
+        paused_sleep(pause)
     except KeyboardInterrupt:
         print("\n  interrupted — exiting cleanly.")
         return False
@@ -324,6 +330,82 @@ def spawn_with_pause(cmd, url, action_desc):
     else:
         print(f"      !! failed to open tab (is Brave running?)", flush=True)
     return ok or True  # keep going even on one failure
+
+
+# ----------------------------------------------------------------------------
+# Awake-hours guard: never sleep, browse, or spawn tabs between
+# AWAKE_END_HOUR and AWAKE_START_HOUR. Long sleeps become hibernation.
+# ----------------------------------------------------------------------------
+
+def awake_hour(dt):
+    """True if local time `dt` falls inside TrashPanda's awake hours."""
+    return AWAKE_START_HOUR <= dt.hour < AWAKE_END_HOUR
+
+
+def _dt_now():
+    return datetime.now()
+
+
+def _minutes_until(dt, hour, minute=0):
+    """Minutes from now until the next occurrence of dt.date()'s hour:minute."""
+    target = dt.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if target <= dt:
+        target += timedelta(days=1)
+    return int((target - dt).total_seconds() // 60) + 1
+
+
+def hibernate_until_awake(verbose=True):
+    """Block until AWAKE_START_HOUR if it's currently outside awake hours."""
+    now = _dt_now()
+    if awake_hour(now):
+        return
+    mins = _minutes_until(now, AWAKE_START_HOUR)
+    if verbose:
+        print(f"  [zzz] outside awake hours "
+              f"({AWAKE_START_HOUR:02d}:00-{AWAKE_END_HOUR:02d}:00) — "
+              f"hibernating {mins} min until {AWAKE_START_HOUR:02d}:00",
+              flush=True)
+    try:
+        time.sleep(mins * 60)
+    except KeyboardInterrupt:
+        print("  [zzz] interrupted — exiting before awake hours.")
+        sys.exit(0)
+
+
+def paused_sleep(seconds, verbose=False):
+    """Sleep up to `seconds` but never spill into outside-awake-hours time.
+    Truncates at the AWAKE_END_HOUR boundary if a pause would cross it."""
+    now = _dt_now()
+    if not awake_hour(now):
+        hibernate_until_awake(verbose=True)
+        now = _dt_now()
+    if awake_hour(now) and now.hour == AWAKE_END_HOUR - 1:
+        mins_left = _minutes_until(now, AWAKE_END_HOUR)
+        if seconds > mins_left * 60:
+            if verbose:
+                print(f"  [zzz] pause truncated at {AWAKE_END_HOUR:02d}:00 "
+                      f"curfew")
+        seconds = min(seconds, mins_left * 60)
+    time.sleep(seconds)
+
+
+def nap_truncated(minutes, verbose=True):
+    """Session nap. Always ends by the AWAKE_END_HOUR curfew."""
+    now = _dt_now()
+    if awake_hour(now) and now.hour == AWAKE_END_HOUR - 1:
+        mins_left = _minutes_until(now, AWAKE_END_HOUR)
+        if minutes > mins_left:
+            if verbose:
+                print(f"  [zzz] nap shortened to {mins_left} min — curfew at "
+                      f"{AWAKE_END_HOUR:02d}:00")
+        minutes = min(minutes, mins_left)
+    if verbose:
+        print(f"  napping {minutes} min...")
+    try:
+        time.sleep(minutes * 60)
+    except KeyboardInterrupt:
+        print("  napping interrupted — done for today.")
+        sys.exit(0)
 
 
 # ----------------------------------------------------------------------------
@@ -343,9 +425,16 @@ def main():
     ap.add_argument("--engine", default=None,
                     choices=["google", "bing", "duckduckgo"],
                     help="lock all searches to one engine")
+    ap.add_argument("--forever", action="store_true",
+                    help="run day cycles indefinitely, hibernating overnight")
     ap.add_argument("--fast", action="store_true",
                     help="shorter pauses (testing only; less human)")
     args = ap.parse_args()
+
+    if args.forever and args.dry_run:
+        print("!! --forever + --dry-run would print plans until the heat "
+              "death of the universe. Pick one.")
+        sys.exit(1)
 
     global PAUSE_RANGE_SEC
     if args.fast:
@@ -371,52 +460,80 @@ def main():
             sys.exit(1)
         print(f" browser    : {cmd}")
 
-    # Sessions: bursts separated by long naps. Naps are where the profile
-    # looks like a person with errands, not a daemon.
-    for sess in range(1, sessions_today + 1):
-        print(f"\n>>> session {sess}/{sessions_today} "
-              f"({n_actions} searches + browse wave)")
+    # Days then sessions: bursts separated by long naps. Naps are where the
+    # profile looks like a person with errands, not a daemon. In --forever
+    # mode the day cycle repeats indefinitely, hibernating overnight.
+    day = 0
+    while True:
+        day += 1
+        if day > 1:
+            print(f"\n=== day {day} ===", flush=True)
 
-        plan = PersonaSession(args.personality, spec, n_actions).generate()
-        if args.engine:
-            for a in plan:
-                if a["type"] == "search":
-                    a["engine"] = args.engine
-                    a["url"] = search_url(args.engine, a["query"])
+        for sess in range(1, sessions_today + 1):
+            if not dry:
+                hibernate_until_awake(verbose=True)
 
-        tab_count = 0
-        aborted = False
-        for i, action in enumerate(plan, 1):
-            render_action(action, i)
+            print(f"\n>>> session {sess}/{sessions_today} "
+                  f"({n_actions} searches + browse wave)")
+
+            plan = PersonaSession(args.personality, spec, n_actions).generate()
+            if args.engine:
+                for a in plan:
+                    if a["type"] == "search":
+                        a["engine"] = args.engine
+                        a["url"] = search_url(args.engine, a["query"])
+
+            tab_count = 0
+            aborted = False
+            for i, action in enumerate(plan, 1):
+                render_action(action, i)
+                if dry:
+                    continue
+                ok = spawn_with_pause(cmd, action["url"],
+                                      action.get("query") or action.get("url"))
+                tab_count += 1
+                stats.record_action(action)
+                stats.save()
+                render_dashboard(stats, plan, i, tab_count, dry=False)
+                if tab_count >= MAX_TABS_PER_SESSION:
+                    print("  tab budget hit — stopping this session early so you")
+                    print("  can close tabs manually. (Ctrl+W is your friend.)")
+                    aborted = True
+                    break
+
             if dry:
                 continue
-            ok = spawn_with_pause(cmd, action["url"],
-                                  action.get("query") or action.get("url"))
-            tab_count += 1
-            stats.record_action(action)
-            stats.save()
-            render_dashboard(stats, plan, i, tab_count, dry=False)
-            if tab_count >= MAX_TABS_PER_SESSION:
-                print("  tab budget hit — stopping this session early so you")
-                print("  can close tabs manually. (Ctrl+W is your friend.)")
-                aborted = True
-                break
 
-        if dry:
-            continue
+            if not aborted:
+                stats.record_session(len(plan))
+                stats.save()
 
-        if not aborted:
-            stats.record_session(len(plan))
-            stats.save()
+            if sess < sessions_today:
+                nap_min = random.uniform(45, 160)   # 45-160 minutes
+                now = _dt_now()
+                if awake_hour(now) and now.hour == AWAKE_END_HOUR - 1:
+                    nap_min = min(nap_min, _minutes_until(now, AWAKE_END_HOUR))
+                elif not awake_hour(now):
+                    print("  past curfew — skipping remaining sessions today.")
+                    break
+                nap_truncated(nap_min)
+                if not awake_hour(_dt_now()):
+                    print("  hit curfew — skipping remaining sessions today.")
+                    break
 
-        if sess < sessions_today:
-            nap = random.uniform(45, 160) * 60  # 45-160 minutes
-            print(f"\n  napping {nap/60:.0f} min before session {sess+1}...")
+        # Overnight: hibernate until morning. In --forever mode the raccoon
+        # sleeps in its den until AWAKE_START_HOUR, then starts a new day.
+        if args.forever and not args.dry_run:
+            wait_min = _minutes_until(_dt_now(), AWAKE_START_HOUR)
+            print(f"[night] day {day} complete — hibernating {wait_min} min "
+                  f"until {AWAKE_START_HOUR:02d}:00", flush=True)
             try:
-                time.sleep(nap)
+                time.sleep(wait_min * 60)
             except KeyboardInterrupt:
-                print("  interrupted — done for today.")
+                print("\n  interrupted — shutting down. Goodnight.")
                 break
+        else:
+            break
 
     if dry:
         print("\nDRY RUN — no tabs were opened, no state saved.")

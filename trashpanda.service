@@ -1,0 +1,16 @@
+[Unit]
+Description=TrashPanda - cheapskate search data poisoner (quiet hours aware)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/Work/trashpanda/trashpanda.py --forever
+Restart=on-failure
+RestartSec=60
+# Let the spawned Brave tabs find the running browser session
+Environment=DISPLAY=:0
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_CURRENT_DESKTOP=Hyprland
+
+[Install]
+WantedBy=default.target
