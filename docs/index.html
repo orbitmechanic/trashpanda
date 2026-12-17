@@ -14,7 +14,7 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);
        font:16px/1.65 ui-monospace,'JetBrains Mono','Fira Code',Menlo,Consolas,monospace;}
-  .wrap{max-width:900px;margin:0 auto;padding:40px 24px 80px}
+  .wrap{max-width:960px;margin:0 auto;padding:40px 24px 80px}
 
   /* ---- art deco frame around the whole page ---- */
   .deco-frame{border:1px solid var(--deco-line);outline:1px solid rgba(212,175,55,.14);
@@ -40,21 +40,15 @@
   .badges .live{color:var(--gold);border-color:var(--gold)}
   .badges .accent{color:#b9a6ff;border-color:var(--accent)}
 
-  /* ---- hero raccoon ---- */
-  .hero{display:flex;justify-content:center;margin:6px 0 20px}
-  .hero svg{width:min(340px,80vw);height:auto;display:block}
-  .rays{transform-origin:170px 150px;animation:spin 100s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  .eyelid{transform-origin:center 108px;transform:scaleY(0);animation:blink 7s infinite}
-  .eyelid.r{transform-origin:center 104px}
-  @keyframes blink{0%,92%,100%{transform:scaleY(0)}95%,97%{transform:scaleY(1)}}
-  .tail{transform-origin:250px 262px;animation:wag 6s ease-in-out infinite alternate}
-  @keyframes wag{from{transform:rotate(-3deg)}to{transform:rotate(4deg)}}
-  @media (prefers-reduced-motion:reduce){
-    .rays,.eyelid,.tail{animation:none}
-  }
+  /* ---- title card: updown title animation ---- */
+  .title-card{display:flex;justify-content:center;margin:8px 0 6px}
+  .title-card img{max-width:min(460px,86vw);width:100%;height:auto;display:block;
+      border:1px solid var(--deco-line);border-radius:12px;
+      box-shadow:0 0 32px rgba(212,175,55,.12)}
+  .title-caption{color:var(--gold-soft);font-size:.78rem;letter-spacing:.28em;
+      text-transform:uppercase;margin:10px 0 16px;text-align:center}
 
-  section{margin:34px 0}
+  section{margin:36px 0}
   h2{font-size:1rem;color:var(--gold);margin:0 0 16px;letter-spacing:.22em;
      text-transform:uppercase;display:flex;align-items:center;gap:12px}
   h2::before,h2::after{content:"✦";font-size:.7rem;color:var(--gold-soft);opacity:.7}
@@ -88,6 +82,26 @@
   .newflag{color:var(--green);font-size:.72rem;border:1px solid var(--green);
        border-radius:999px;padding:1px 9px;margin-left:8px;vertical-align:middle;
        letter-spacing:.05em}
+
+  /* ---- anim feature rows: GIF beside text, stacking on narrow screens ---- */
+  .anim-row{display:flex;gap:22px;align-items:center;margin:22px 0}
+  .anim-row.flip{flex-direction:row-reverse}
+  .anim-frame{flex:0 0 min(300px,42vw);background:#151321;
+      border:1px solid var(--deco-line);border-radius:12px;padding:10px;
+      box-shadow:0 0 24px rgba(212,175,55,.1)}
+  .anim-frame img{width:100%;height:auto;display:block;border-radius:6px}
+  .anim-caption{text-align:center;color:var(--gold-soft);font-size:.72rem;
+      letter-spacing:.22em;text-transform:uppercase;margin:8px 0 2px}
+  .anim-text{flex:1;min-width:220px}
+  .anim-text p:last-child{margin-bottom:0}
+  @media (max-width:640px){
+    .anim-row,.anim-row.flip{flex-direction:column}
+    .anim-frame{flex:none;width:min(300px,80vw)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .anim-frame img{content-visibility:auto}
+  }
+
   .credit{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}
   .credit .card{flex:1 1 260px}
   footer{border-top:1px solid var(--deco-line);margin-top:52px;padding-top:22px;
@@ -107,97 +121,12 @@
 <header>
   <p class="kicker">Gallifrey Station · Applications Dock</p>
 
-  <!-- ====== art deco trash panda, flat geometric, animated ====== -->
-  <div class="hero" aria-hidden="true">
-  <svg viewBox="0 0 340 330" role="img" aria-label="Art deco raccoon emblem">
-    <!-- rotating sunburst -->
-    <g class="rays" opacity=".5">
-      <g fill="none" stroke="#d4af37" stroke-width="1.4">
-        <line x1="170" y1="150" x2="170" y2="-90"/>
-        <line x1="170" y1="150" x2="410" y2="150"/>
-        <line x1="170" y1="150" x2="170" y2="390"/>
-        <line x1="170" y1="150" x2="-70" y2="150"/>
-        <line x1="170" y1="150" x2="340" y2="-20"/>
-        <line x1="170" y1="150" x2="0"  y2="-20"/>
-        <line x1="170" y1="150" x2="340" y2="320"/>
-        <line x1="170" y1="150" x2="0"  y2="320"/>
-        <line x1="170" y1="150" x2="280" y2="40"/>
-        <line x1="170" y1="150" x2="60"  y2="40"/>
-        <line x1="170" y1="150" x2="280" y2="260"/>
-        <line x1="170" y1="150" x2="60"  y2="260"/>
-      </g>
-      <circle cx="170" cy="150" r="128" fill="none" stroke="#6d4aff" stroke-width="1" opacity=".6"/>
-      <circle cx="170" cy="150" r="112" fill="none" stroke="#d4af37" stroke-width="1" opacity=".4"
-              stroke-dasharray="3 9"/>
-    </g>
-
-    <!-- stepped deco pedestal -->
-    <g fill="none" stroke="#d4af37" stroke-width="1.2">
-      <path d="M100 306 h140 M112 294 h116 M126 282 h88"/>
-    </g>
-
-    <!-- striped deco tail (right side, wagging) -->
-    <g class="tail">
-      <path d="M246 262 q46 -10 54 -52 q6 -34 -18 -52"
-            fill="none" stroke="#3a3f4a" stroke-width="26" stroke-linecap="round"/>
-      <path d="M246 262 q46 -10 54 -52 q6 -34 -18 -52"
-            fill="none" stroke="#6d4aff" stroke-width="26" stroke-linecap="round"
-            stroke-dasharray="10 18"/>
-      <path d="M246 262 q46 -10 54 -52 q6 -34 -18 -52"
-            fill="none" stroke="#d4af37" stroke-width="2" stroke-dasharray="10 18"/>
-    </g>
-
-    <!-- ears -->
-    <path d="M96 84 L120 34 L146 78 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="2"/>
-    <path d="M108 72 L121 48 L134 71 Z" fill="#6d4aff"/>
-    <path d="M244 84 L220 34 L194 78 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="2"/>
-    <path d="M232 72 L219 48 L206 71 Z" fill="#6d4aff"/>
-
-    <!-- head -->
-    <path d="M170 66
-             C 118 66 92 96 92 138
-             C 92 186 126 216 170 216
-             C 214 216 248 186 248 138
-             C 248 96 222 66 170 66 Z"
-          fill="#2e3340" stroke="#d4af37" stroke-width="2.5"/>
-
-    <!-- cheek ruff wedges (deco scallop) -->
-    <path d="M92 152 L76 166 L98 170 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="1.5"/>
-    <path d="M248 152 L264 166 L242 170 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="1.5"/>
-
-    <!-- eye mask band -->
-    <path d="M104 116 C 132 100 150 104 170 106 C 190 104 208 100 236 116
-             C 230 142 210 148 192 140 C 180 134 178 130 170 130
-             C 162 130 160 134 148 140 C 130 148 110 142 104 116 Z"
-          fill="#171a21" stroke="#d4af37" stroke-width="1.5"/>
-
-    <!-- eyes (white almonds + pupils + blinking lids) -->
-    <ellipse cx="140" cy="122" rx="17" ry="12" fill="#f2efe6"/>
-    <ellipse cx="200" cy="122" rx="17" ry="12" fill="#f2efe6"/>
-    <circle cx="143" cy="123" r="5.5" fill="#171a21"/>
-    <circle cx="203" cy="123" r="5.5" fill="#171a21"/>
-    <rect class="eyelid" x="121" y="106" width="38" height="24" fill="#2e3340"/>
-    <rect class="eyelid r" x="181" y="102" width="38" height="24" fill="#2e3340"/>
-
-    <!-- snout: deco V -->
-    <path d="M170 150 L182 166 L170 178 L158 166 Z" fill="#d4af37"/>
-    <path d="M170 178 L170 196" stroke="#d4af37" stroke-width="2"/>
-    <path d="M150 196 Q170 208 190 196" fill="none" stroke="#d4af37" stroke-width="2"/>
-    <!-- whiskers -->
-    <g stroke="#9aa0aa" stroke-width="1.3" opacity=".75">
-      <line x1="148" y1="168" x2="112" y2="162"/>
-      <line x1="148" y1="174" x2="114" y2="180"/>
-      <line x1="192" y1="168" x2="228" y2="162"/>
-      <line x1="192" y1="174" x2="226" y2="180"/>
-    </g>
-
-    <!-- brow crest: deco chevron -->
-    <path d="M136 88 L170 74 L204 88" fill="none" stroke="#d4af37" stroke-width="2"/>
-    <path d="M146 94 L170 84 L194 94" fill="none" stroke="#6d4aff" stroke-width="2"/>
-  </svg>
+  <!-- ====== title card: updown ====== -->
+  <div class="title-card">
+    <img src="assets/updown.gif" alt="TrashPanda title animation: a cartoon raccoon bobbing up and down in a garden" width="480" height="480">
   </div>
+  <p class="title-caption">◆ TrashPanda ◆</p>
 
-  <div class="h1-rule"><span class="diamond">◆</span></div>
   <h1>TrashPanda</h1>
   <p class="sub">A search data poisoner that drives your <em>real</em> browser, making your ad profile
   look like an obsessive cheapskate — worthless to advertisers, harmless to you.</p>
@@ -249,17 +178,76 @@
 </section>
 
 <section>
-  <h2>The Trick: No Automation</h2>
-  <p>Modern Chromium refuses automation hooks against your real, logged-in profile —
-  so this tool doesn't automate anything. It opens each search as an ordinary
-  <strong>browser tab</strong> in your already-running browser, piggy-backing on your
-  real fingerprint, cookies, and advertising ID:</p>
-  <ul>
-    <li>No Selenium, no CDP, no <code>navigator.webdriver</code> — zero automation signature</li>
-    <li>Real fingerprint + real ad ID = the poison lands on <em>your actual profile</em></li>
-    <li>Randomized human-rhythm pauses (35–220&nbsp;s), multi-session days, long naps</li>
-    <li>Hard tab budget per session; you close tabs by hand — the deliberate trade-off</li>
-  </ul>
+  <h2>Invisible to the Brokers</h2>
+  <div class="anim-row">
+    <div class="anim-frame">
+      <img src="assets/slideback.gif" alt="Animation: a raccoon casually slides backward out of sight behind a hedge" loading="lazy" width="480" height="480">
+      <p class="anim-caption">gone. no trace.</p>
+    </div>
+    <div class="anim-text">
+      <p>Like the raccoon sliding back into the hedge, TrashPanda leaves nothing a
+      broker can point at. It never automates your browser — no Selenium, no CDP,
+      no <code>navigator.webdriver</code>, no bot fingerprint of any kind. Every search
+      is an ordinary tab in your ordinary browser, riding your genuine cookies and
+      advertising ID.</p>
+      <p>To a search engine it is literally indistinguishable from you typing. The
+      queries arrive from your real profile, on your real fingerprint, at
+      human-rhythm intervals — the poison <em>is</em> your profile, and there is no
+      separate automation trail for anyone to detect, block, or flag. What the
+      raccoon does in the bushes, the hedge keeps.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>How It Works</h2>
+  <div class="anim-row flip">
+    <div class="anim-frame">
+      <img src="assets/grabby.gif" alt="Animation: a raccoon grabbing greedily with both paws" loading="lazy" width="480" height="480">
+      <p class="anim-caption">grabby paws, grabby queries</p>
+    </div>
+    <div class="anim-text">
+      <p>Each action is spawned as a normal browser tab: TrashPanda resolves your
+      browser (the OS default first), then hands it a URL through its standard
+      launch protocol — the same thing that happens when you click a link in an
+      email. The running browser catches it and opens a tab. Nothing is injected,
+      nothing is proxied.</p>
+      <p>Inside the tab: a generative query built from 89 sentence patterns × 13
+      slot vocabularies — cheapskate searches that grab at deals, discounts,
+      markdowns and freebies, then a browse wave wandering coupon sites like a
+      raccoon through an unlocked garbage can. Pauses of 35–220&nbsp;s between tabs,
+      3 sessions a day with long naps, a hard tab budget — grabby, but on a
+      human schedule.</p>
+      <p>State persists in <code>~/.local/state/trashpanda/history.json</code>: lifetime
+      counters and the recency window that guarantees no exact query repeats
+      within 500 queries, even across restarts. Peek at any time with
+      <code>./trashpanda.py --stats</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Working Hours</h2>
+  <div class="anim-row">
+    <div class="anim-frame">
+      <img src="assets/awakeAsleep.gif" alt="Animation: a raccoon sleeping in bed beside an alarm clock" loading="lazy" width="480" height="480">
+      <p class="anim-caption">awake 07:00 · asleep 22:00</p>
+    </div>
+    <div class="anim-text">
+      <p>The raccoon keeps farmer's hours. Nothing runs outside
+      <strong>07:00–22:00 local time</strong> — because data brokers can smell a bot
+      that "shops" for coupons at 3&nbsp;a.m., and no real cheapskate does that.</p>
+      <p>Launched during the night, the process hibernates until morning and only
+      then starts its first session. Pauses between tabs and the long naps between
+      sessions are truncated at the 22:00 curfew, so the day's activity always ends
+      on schedule instead of spilling into the night. A day that can't fit all its
+      sessions before curfew simply ends politely and resumes at dawn.</p>
+      <p>In <code>--forever</code> mode the cycle is: wake at 07:00, run the day's
+      sessions between errands, hibernate overnight, repeat. Adjust
+      <code>AWAKE_START_HOUR</code> / <code>AWAKE_END_HOUR</code> at the top of the script
+      to match your own rhythm.</p>
+    </div>
+  </div>
 </section>
 
 <section>
@@ -268,7 +256,7 @@
     <div class="card"><h3>Any browser, any platform</h3><p>Queries the host OS for the default
       browser first (xdg-settings on Linux, <code>open</code> on macOS, the Windows http
       association), then falls back through the usual suspects and a derivative scan.
-      <code>--stats</code>-checked, wrapper-launcher-proof.</p></div>
+      Wrapper-launcher-proof.</p></div>
     <div class="card"><h3>Stand-alone stats</h3><p><code>./trashpanda.py --stats</code> prints the
       lifetime dashboard — queries, per-engine split, sessions, tabs — and exits. Peek at the
       raccoon's work without spawning a single tab.</p></div>
@@ -280,8 +268,8 @@
       (last 500, saved with your stats, surviving restarts). No exact query repeats within
       that window — roughly ten weeks of guaranteed-fresh searches at default cadence.</p></div>
     <div class="card"><h3>Quiet hours</h3><p>Nothing runs outside 07:00–22:00 local. Launched
-      at 3&nbsp;a.m., it hibernates until morning instead of browsing at an hour no real
-      cheapskate would. Pauses and naps self-truncate at the 22:00 curfew.</p></div>
+      at 3&nbsp;a.m., it hibernates until morning. Pauses and naps self-truncate at the 22:00
+      curfew.</p></div>
     <div class="card"><h3>Run-forever mode</h3><p><code>--forever</code> loops day cycles
       indefinitely: sessions by day, overnight hibernation, clean shutdown on Ctrl-C. Ship
       it as a systemd user service and it survives reboots and crashes.</p></div>
