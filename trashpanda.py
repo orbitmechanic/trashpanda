@@ -20,6 +20,8 @@ Usage:
 
 import argparse
 import json
+import re
+from collections import deque
 import os
 import random
 import shutil
@@ -50,70 +52,313 @@ PAUSE_RANGE_SEC = (35, 220)
 AWAKE_START_HOUR = 7
 AWAKE_END_HOUR = 22
 
-PERSONALITIES = {
+# ============================================================================
+# Generative cheapskate vocabulary
+#
+# Sentence PATTERNS expand against word-list SLOTS. Slots use {curly}
+# placeholders resolved from LEXICON below, so the same pattern yields a
+# near-infinite variety of concrete queries rather than recycling 30 strings.
+# ============================================================================
 
-    # The cheapskate: every query screams "will not pay full price."
-    "cheapskate": {
-        "templates": [
-            "{store} promo code that actually works",
-            "{store} coupon code not expired",
-            "does {store} have senior discount",
-            "{store} coupon code 50 percent off",
-            "{store} price match policy reddit",
-            "cheapest {item} near me right now",
-            "{item} clearance sale today near me",
-            "buy {item} used vs new worth it",
-            "where to get {item} free",
-            "{item} coupon printable 2026",
-            "{store} rewards program worth it",
-            "{store} gift card discount 20 percent",
-            "price error deals {store} today",
-            "{store} coupon stacking guide",
-            "clearance {item} 90 percent off",
-            "yard sales near me this weekend best",
-            "thrift store {item} day old bread rack schedule",
-            "day old bread store near me",
-            "coupon clipping service legit reddit",
-            "extreme couponing {item} beginners",
-            "{item} refund no receipt walmart",
-            "return {item} without receipt policy",
-            "rent to own {item} total cost ripoff",
-            "free {item} giveaways no strings",
-            "{store} military discount stack with coupon",
-            "what time does {store} mark down meat",
-            "meat markdown schedule {store} reddit",
-            "{item} black friday doorbuster scam",
-            "is {store} weekly ad cheaper than shelf",
-            "{store} app digital coupons better than paper",
-        ],
-        "stores": [
-            "walmart", "costco", "dollar general", "aldi", "sam's club",
-            "home depot", "lowes", "target", "kroger", "publix",
-            "walgreens", "cvs", "family dollar", "big lots", "ross",
-            "dollar tree", "menards", "tractor supply", "ikea",
-        ],
-        "items": [
-            "socks", "towels", "laundry detergent", "dish soap", "toilet paper",
-            "paper towels", "trash bags", "light bulbs", "batteries aa",
-            "flashlight", "extension cord", "garden hose", "duct tape",
-            "super glue", "wd-40", "motor oil", "air filter", "wiper blades",
-            "car battery", "toothpaste", "deodorant", "shampoo", "razor refills",
-            "printer paper", "pens", "notebooks", "coffee", "instant oatmeal",
-            "rice 25 lb bag", "flour", "sugar", "canned beans", "spam",
-            "kraft mac and cheese", "hot dogs", "bread", "eggs", "milk",
-            "flip flops", "work gloves", "screwdriver set", "tape measure",
-        ],
-        # Second-wave "investigation" pages that make it a person, not a bot:
-        "browse_intents": [
-            "visit retailer weekly-ad pages to 'compare'",
-            "open 2-3 coupon aggregator results from the search page",
-            "check clearance sections of a big-box store",
-            "open the price-match policy page of a major retailer",
-            "read a reddit thread on coupon stacking",
-        ],
-    },
+# --- slot word lists --------------------------------------------------------
+
+STORES = ['walmart', 'costco', 'dollar general', 'aldi', "sam's club", 'home depot', 'lowes', 'target', 'kroger', 'publix', 'walgreens', 'cvs', 'family dollar', 'big lots', 'ross', 'dollar tree', 'menards', 'tractor supply', 'ikea']
+
+ITEMS = ['socks', 'towels', 'laundry detergent', 'dish soap', 'toilet paper', 'paper towels', 'trash bags', 'light bulbs', 'batteries aa', 'flashlight', 'extension cord', 'garden hose', 'duct tape', 'super glue', 'wd-40', 'motor oil', 'air filter', 'wiper blades', 'car battery', 'toothpaste', 'deodorant', 'shampoo', 'razor refills', 'printer paper', 'pens', 'notebooks', 'coffee', 'instant oatmeal', 'rice 25 lb bag', 'flour', 'sugar', 'canned beans', 'spam', 'kraft mac and cheese', 'hot dogs', 'bread', 'eggs', 'milk', 'flip flops', 'work gloves', 'screwdriver set', 'tape measure']
+
+# Generic store modifier phrases
+STORE_QUALIFIERS = [
+    "near me", "close by", "in my area", "around here",
+    "that's open late", "with a rewards card", "on my route home",
+    "this weekend", "tomorrow morning", "on a sunday",
+]
+
+# How to hunt the deal
+DEAL_METHODS = [
+    "coupon", "promo code", "markdown", "clearance rack", "weekly ad",
+    "loyalty price", "app deal", "doorbuster", "rain check",
+    "manager special", "flash sale", "bundle deal", " rebate",
+    "cash-back offer", "in-store pickup discount", "price match",
+]
+
+# Percent-off ranges
+DISCOUNT_LEVELS = [
+    "10", "15", "20", "25", "30", "40", "50", "60", "70", "75", "80", "90",
+]
+
+# Where bargain-hunters gossip
+COMMUNITIES = [
+    "reddit", "slickdeals", "facebook marketplace", "nextdoor", "krazy "
+    "coupon lady", "the krazy coupon lady blog", "retailmenot forums",
+    "dealnews", "bradsdeals", "groupon reviews", "fatwallet",
+    "slickdeals frontpage",
+]
+
+# Qualities to inspect before buying
+QUALITY_CONCERNS = [
+    "worth it", "worth the money", "safe to buy", "good quality",
+    "lasting", "legit", "a scam", "made cheap", "made overseas",
+    "comfortable", "easy to clean", "waterproof", "energy efficient",
+    "quiet", "durable", "holding up well", "still working after years",
+]
+
+# Things that go wrong and must be checked
+FAILURE_MODES = [
+    "breaks after a month", "leaks", "won't stay lit", "burns out fast",
+    "doesn't fit standard sizes", "stops working in winter",
+    "runs loud", "smells plastic-y", "peels apart", "loses suction",
+    "dies quickly", "rips at the seam", "fogs up", "rusts",
+]
+
+# Second-hand channels
+USED_CHANNELS = [
+    "used on facebook marketplace", "used on craigslist", "at a thrift store",
+    "at goodwill", "at an estate sale", "at a garage sale", "rented",
+    "at a pawn shop", "refurbished", "open-box", "from a liquidation store",
+    "at a church rummage sale", "on offerup",
+]
+
+# Units that appear in bulk-buy queries
+BULK_UNITS = [
+    "25 lb bag", "case of 24", "bulk pack", "family size", "2-pack",
+    "gallon jug", "5 lb bag", "12-count box", "half gallon", "twin pack",
+]
+
+# Timing keywords (weeks, seasons, sale events)
+TIMING_KEYWORDS = [
+    "this weekend", "this week", "next week", "before thanksgiving",
+    "after christmas", "memorial day", "labor day", "4th of july",
+    "black friday", "cyber monday", "back to school", "tax free weekend",
+    "end of summer", "start of winter", "presidents day",
+]
+
+# Product categories that pair with items for department-style queries
+ITEM_CATEGORIES = [
+    "groceries", "household goods", "hardware", "electronics", "toiletries",
+    "pet supplies", "garden stuff", "auto parts", "office supplies",
+    "cleaning supplies", "clothing", "kitchen stuff", "camping gear",
+    "sports equipment", "baby stuff", "school supplies",
+]
+
+# Where the shopper is willing to go to save a buck
+VENUES = [
+    "dollar store", "dollar general", "aldi", "big lots", " walmart",
+    "target", "costco", "sam's club", "military commissary",
+    "farmers market", "meat market", "bakery outlet", "scratch and dent "
+    "store", "salvation army", "pawn shop", "liquidation warehouse",
+    "restaurant supply store",
+]
+
+# --- sentence patterns ------------------------------------------------------
+#
+# Each pattern mixes 1-3 slots. Patterns are grouped by "flavor" so a session
+# draws a natural mix of deal-hunting styles rather than 8 coupon-code
+# variants in a row. Combinatorially this yields millions of distinct queries;
+# a recency guard prevents exact repeats within the recent past.
+
+PATTERNS = [
+    # -- store + deal-method explorations --
+    "{store} {deal_method} that actually works",
+    "does {store} have a {deal_method} this week",
+    "{store} {deal_method} {discount_level} percent off",
+    "how to stack {deal_method} at {store}",
+    "is the {store} {deal_method} legit or a trap",
+    "{store} {deal_method} {timing_keyword}",
+    "best day to find {deal_method} at {store}",
+
+    # -- item deal-hunting --
+    "cheapest {item} near me right now",
+    "{item} {deal_method} {timing_keyword} near me",
+    "where to get {item} half price {timing_keyword}",
+    "{item} {discount_level} percent off at {store}",
+    "is {item} ever on sale at {store}",
+    "when does {store} mark down {item}",
+    "{item} clearance {store_qualifier}",
+
+    # -- bulk buying --
+    "{item} {bulk_unit} best price",
+    "is the {store} {item} {bulk_unit} cheaper than singles",
+    "split a {item} {bulk_unit} with neighbor reddit",
+
+    # -- second-hand and reuse --
+    "buy {item} {used_channel}",
+    "{item} refurbished vs new worth it",
+    "goodwill {item} {quality_concern}",
+    "{item} resale value {used_channel}",
+
+    # -- investigation of quality / scams --
+    "is {item} {quality_concern}",
+    "{item} {failure_mode} reddit",
+    "{item} brand comparison {quality_concern}",
+    "{store} brand {item} {quality_concern}",
+    "{item} warranty claim experience {community}",
+
+    # -- community / forum flavors --
+    "best {item} deals {community}",
+    "{item} markdown schedule {community}",
+    "anyone found {item} cheap at {venue}",
+    "{item} haul {community} {timing_keyword}",
+    "extreme couponing {item} beginners guide {community}",
+    "{community} thread {item} {deal_method}",
+
+    # -- logistics / patterns of the bargain hunter --
+    "what time does {store} open {store_qualifier}",
+    "does {store} do price match on {item}",
+    "{store} rain check policy {item}",
+    "{store} weekly ad {item} {timing_keyword}",
+    "{store} app {deal_method} vs paper",
+    "{store} membership worth it for {item}",
+    "{store} senior discount day {store_qualifier}",
+    "gas stations near {store} with cheapest fuel",
+    "free {item} giveaways {store_qualifier}",
+    "{item} rebate {store} no receipt",
+    "return {item} to {store} without receipt policy",
+    "rent to own {item} total cost {quality_concern}",
+    "{item} liquidation pallet {venue}",
+    "{item} surplus auction {timing_keyword}",
+    "price error {item} {store} {community}",
+    "{item} coupon {store} printable {timing_keyword}",
+    "{item} printable coupon {discount_level} percent {store}",
+    "{store} gift card discount {discount_level} percent",
+    "{item} bulk buying club {store_qualifier}",
+    "{item} wholesale club membership worth it",
+    "{item} price history {community}",
+    "{item} going out of stock {store} {timing_keyword}",
+    "{item} discontinued {store} {community}",
+    "{item} seasonal clearance {timing_keyword} {store_qualifier}",
+    "yard sale {item} {store_qualifier} {timing_keyword}",
+    "estate sale {item} {store_qualifier}",
+    "thrift store {item} {quality_concern} {store_qualifier}",
+    "swap meet {item} {quality_concern}",
+    "auction {item} {venue} {timing_keyword}",
+    "unclaimed freight {item} {store_qualifier}",
+    "scratch and dent {item} {store} {quality_concern}",
+    "{item} overstock {store_qualifier}",
+    "craigslist {item} {quality_concern}",
+    "offerup {item} {quality_concern}",
+    "facebook marketplace {item} {quality_concern}",
+    "nextdoor giveaway {item} {store_qualifier}",
+    "freecycle {item} {community}",
+    "{item} repair vs replace cost {community}",
+    "diy fix {item} {failure_mode} youtube",
+    "is {item} cheaper to make than buy",
+    "diy {item} substitute {community}",
+    "{item} homemade version cost comparison",
+    "alditools {item} price tracker",
+    "{item} unit price calculator {community}",
+    "{item} price per ounce {store}",
+    "{item} cheapest brand at {store}",
+    "{item} store brand vs name brand {quality_concern}",
+    "off brand {item} {quality_concern}",
+    "generic {item} vs name brand {community}",
+    "{item} taste test store brand {community}",
+    "{item} blind taste test name brand",
+    "which {item} brand lasts longest {community}",
+    "{item} recommended by {community}",
+    "{item} reviewed by {community} {quality_concern}",
+    "{item} {community} honest review",
+    "avoid {item} brand {community}",
+    "worst {item} brand {community} {failure_mode}",
+]
+
+# --- lexicon resolver -------------------------------------------------------
+
+LEXICON = {
+    "store": STORES,
+    "item": ITEMS,
+    "store_qualifier": STORE_QUALIFIERS,
+    "deal_method": DEAL_METHODS,
+    "discount_level": DISCOUNT_LEVELS,
+    "community": COMMUNITIES,
+    "quality_concern": QUALITY_CONCERNS,
+    "failure_mode": FAILURE_MODES,
+    "used_channel": USED_CHANNELS,
+    "bulk_unit": BULK_UNITS,
+    "timing_keyword": TIMING_KEYWORDS,
+    "item_category": ITEM_CATEGORIES,
+    "venue": VENUES,
 }
 
+# Flavors used to bias pattern selection so sessions mix styles.
+PATTERN_FLAVORS = {
+    "deal_hunt": slice(0, 7),        # store + deal-method explorations
+    "item_deal": slice(7, 14),       # item deal-hunting
+    "bulk": slice(14, 17),           # bulk buying
+    "used": slice(17, 21),           # second-hand and reuse
+    "quality": slice(21, 26),        # quality / scam investigation
+    "community": slice(26, 32),      # community / forum flavors
+    "logistics": slice(32, 44),      # bargain-hunter logistics
+    "liquidation": slice(44, 64),    # liquidation, clearance, estate sales
+    "resale_apps": slice(64, 70),    # craigslist/offerup/marketplace
+    "diy": slice(70, 74),            # repair / DIY substitutes
+    "price_math": slice(74, 79),     # unit price math
+    "brand_skeptic": slice(79, 89),  # brand skepticism / reviews
+}
+
+assert sum(s.stop - s.start for s in PATTERN_FLAVORS.values()) == len(PATTERNS), \
+    "flavor slices must tile PATTERNS exactly"
+
+# Bonus vocab for browse intents (kept dynamic, not fixed strings)
+BROWSE_INTENTS_TEMPLATES = [
+    "browse {site_kind} listings for {item}",
+    "scan {site_kind} for {deal_method} threads",
+    "open 2-3 {site_kind} results mentioning {item}",
+    "check {site_kind} {item} clearance section",
+    "read a {community} thread about {item} deals",
+    "visit {store} weekly-ad page to compare",
+    "peek at {site_kind} for {timing_keyword} deals",
+]
+
+SITE_KINDS = [
+    "coupon aggregator", "deal forum", "thrift store", "marketplace app",
+    "grocery app", "flash-sale site", "clearance section", "rebate app",
+    "weekly ad", "auction site", "liquidation warehouse", "swap page",
+]
+
+
+# Recency guard: never emit a query seen in the last RECENT_WINDOW queries.
+RECENT_WINDOW = 500
+MAX_EXPANSION_ATTEMPTS = 40
+
+# Personality registry kept for CLI compatibility; cheapskate uses the
+# shared LEXICON with no overrides.
+PERSONALITIES = {"cheapskate": {}}
+
+
+def pick_weighted_flavor():
+    """Draw a flavor at random with weights favoring mainstream hunts."""
+    weights = {
+        "deal_hunt": 15,
+        "item_deal": 20,
+        "bulk": 8,
+        "used": 10,
+        "quality": 8,
+        "community": 7,
+        "logistics": 10,
+        "liquidation": 6,
+        "resale_apps": 8,
+        "diy": 4,
+        "price_math": 4,
+        "brand_skeptic": 6,
+    }
+    flavors, w = zip(*weights.items())
+    return random.choices(flavors, weights=w)[0]
+
+
+def expand_slots(pattern, spec):
+    """Replace {slot} tokens in `pattern` with random lexicon picks."""
+    def resolve(m):
+        slot = m.group(1)
+        if slot == "site_kind":
+            return random.choice(SITE_KINDS)
+        return random.choice(spec.get(slot, LEXICON[slot]))
+
+    out = pattern
+    while True:
+        new = re.sub(r"\{(\w+)\}", resolve, out)
+        if new == out:
+            return new
+        out = new
 # Coupon aggregators & deal blogs to pick from on the browse wave.
 COUPON_SITES = [
     "https://www.retailmenot.com/",
@@ -153,12 +398,30 @@ def pick_engine():
 # ----------------------------------------------------------------------------
 
 class PersonaSession:
-    """Builds a session of queries + browse intents for one personality."""
+    """Builds a session of generative queries + browse intents.
 
-    def __init__(self, name, spec, count):
+    Queries are assembled from PATTERNS x LEXICON with a recency guard so
+    daily --forever runs never repeat an exact query within RECENT_WINDOW.
+    """
+
+    def __init__(self, name, spec, count, recent=None):
         self.name = name
-        self.spec = spec
+        self.spec = spec if spec is not None else {}
         self.count = count
+        self.recent = recent if recent is not None else deque(maxlen=RECENT_WINDOW)
+
+    def generate_query(self):
+        """Pick a pattern by weighted flavor, expand slots, avoid recent repeats."""
+        query = None
+        for _ in range(MAX_EXPANSION_ATTEMPTS):
+            flavor = pick_weighted_flavor()
+            pattern = random.choice(list(PATTERNS[PATTERN_FLAVORS[flavor]]))
+            query = expand_slots(pattern, self.spec)
+            query = re.sub(r"\s+", " ", query).strip()
+            if query.lower() not in self.recent:
+                return query
+        # Fallback: vanishingly rare collision — accept rather than loop.
+        return query
 
     def generate(self):
         """
@@ -167,20 +430,9 @@ class PersonaSession:
           {"type": "browse",  "intent": ..., "url": ...}
         """
         actions = []
-        used = set()
-        templates = list(self.spec["templates"])
-        random.shuffle(templates)
-
-        for t in templates[: self.count]:
-            store = random.choice(self.spec["stores"]).strip()
-            item = random.choice(self.spec["items"])
-            tries = 0
-            while True:
-                query = t.format(store=store, item=item).strip()
-                tries += 1
-                if query not in used or tries > 5:
-                    used.add(query)
-                    break
+        for _ in range(self.count):
+            query = self.generate_query()
+            self.recent.append(query.lower())
             engine = pick_engine()
             actions.append({
                 "type": "search",
@@ -189,12 +441,15 @@ class PersonaSession:
                 "url": search_url(engine, query),
             })
 
-        # Browse wave: after searches, wander into coupon land.
+        # Browse wave: after searches, wander into coupon land with
+        # generative intents instead of five fixed strings.
         n_browse = max(2, self.count // 3)
         for _ in range(n_browse):
+            intent = expand_slots(random.choice(BROWSE_INTENTS_TEMPLATES), self.spec)
+            intent = re.sub(r"\s+", " ", intent).strip()
             actions.append({
                 "type": "browse",
-                "intent": random.choice(self.spec["browse_intents"]),
+                "intent": intent,
                 "url": random.choice(COUPON_SITES),
             })
 
@@ -219,7 +474,9 @@ class Stats:
             "tabs_opened": 0,
             "first_run": None,
             "last_run": 0,
+            "recent_queries": [],
         }
+        self.recent = deque(maxlen=RECENT_WINDOW)
         self.load()
 
     def load(self):
@@ -228,8 +485,12 @@ class Stats:
                 self.data.update(json.loads(self.path.read_text()))
             except (json.JSONDecodeError, OSError):
                 pass  # corrupt state -> start fresh, not a crash
+        self.recent.clear()
+        for q in self.data.get("recent_queries", [])[-RECENT_WINDOW:]:
+            self.recent.append(q)
 
     def save(self):
+        self.data["recent_queries"] = list(self.recent)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(self.data, indent=2))
 
@@ -448,7 +709,7 @@ def main():
     sessions_today = args.sessions if args.sessions is not None else DEFAULT_SESSIONS_PER_DAY
 
     print("=" * 72)
-    print(" TRASHPANDA v0.1 — turning your ad profile into yard-sale confetti")
+    print(" TRASHPANDA v0.3 — turning your ad profile into yard-sale confetti")
     print("=" * 72)
     print(f" state file : {STATE_FILE}")
 
@@ -476,7 +737,8 @@ def main():
             print(f"\n>>> session {sess}/{sessions_today} "
                   f"({n_actions} searches + browse wave)")
 
-            plan = PersonaSession(args.personality, spec, n_actions).generate()
+            plan = PersonaSession(args.personality, spec, n_actions,
+                                  stats.recent).generate()
             if args.engine:
                 for a in plan:
                     if a["type"] == "search":
