@@ -29,44 +29,112 @@ Since it can't close tabs programmatically without automation flags, it caps
 each session at a tab budget and lets you clean up by hand — a deliberate
 trade: less magic, more invisibility.
 
-## The cheapskate persona
+## The generative cheapskate persona
 
-Version 1 ships one personality: **cheapskate** — 30 query templates × 19
-stores × 42 everyday items, plus a "browse wave" onto mainstream coupon and
-deal sites (RetailMeNot, Slickdeals, Coupons.com, ...) so the persona has
+Ships one personality: **cheapskate**, built as a mad-libs generator rather
+than a fixed template list:
+
+- **89 sentence patterns** across 12 weighted "flavors" — deal hunting, bulk
+  buying, second-hand channels, quality/scam checks, community threads,
+  liquidation and estate-sale hunting, resale apps (Craigslist, OfferUp,
+  Facebook Marketplace), DIY repair-vs-replace, unit-price math, and brand
+  skepticism. Mainstream coupon hunts are weighted to dominate; exotic flavors
+  are seasoning.
+- **13 slot vocabularies** — 19 stores, 42 everyday items, plus deal methods,
+  discount levels, communities, quality concerns, failure modes, used channels,
+  bulk units, timing keywords, store qualifiers, venues, and item categories.
+  Combined search space is in the **trillions** of distinct queries.
+- **Persistent recency guard** — every emitted query is remembered (last 500,
+  saved with your stats, surviving restarts), so no exact query repeats within
+  that window. At default cadence that's roughly ten weeks of guaranteed-fresh
+  searches, and the trillions-deep space behind it means the guard almost never
+  has to strain.
+
+Sample output:
+
+```
+when does menards mark down batteries aa
+estate sale socks that's open late
+worst work gloves brand dealnews doesn't fit standard sizes
+nextdoor giveaway instant oatmeal that's open late
+aldi rain check policy canned beans
+deodorant refurbished vs new worth it
+```
+
+Beyond searches, a **browse wave** wanders onto mainstream coupon and deal
+sites (RetailMeNot, Slickdeals, Coupons.com, ...) with generative browsing
+goals — "peek at grocery app for 4th of july deals" — so the persona has
 click-through behavior and not just a search log.
-
-Query examples:
-
-```
-what time does publix mark down meat
-clearance wiper blades 90 percent off
-coupon stacking guide sam's club
-meat markdown schedule kroger reddit
-rent to own car battery total cost ripoff
-```
 
 Persona refinement is guess-and-check: run sessions, snapshot your
 [Google My Ad Center](https://myadcenter.google.com) interests, watch which
-segments drift, and tune the templates in `PERSONALITIES` accordingly.
+segments drift, and tune the word lists in `LEXICON` / patterns in `PATTERNS`
+accordingly.
 
 ## Usage
 
 ```bash
-./trashpanda.py                # run a cheapskate session (opens tabs!)
-./trashpanda.py --dry-run      # print the plan, open nothing
+./trashpanda.py                # run a cheapskate day: 3 sessions, opens tabs!
+./trashpanda.py --dry-run      # print the plan, open nothing, save nothing
 ./trashpanda.py --sessions 5   # override session count
-./trashpanda.py --engine bing # lock searches to one engine
-./trashpanda.py --fast         # short pauses (testing only)
+./trashpanda.py --actions 4    # override actions per session
+./trashpanda.py --engine bing  # lock searches to one engine
+./trashpanda.py --fast         # short pauses + no quiet hours (testing only)
+./trashpanda.py --forever      # run day cycles indefinitely, hibernating overnight
 ```
 
 Requires: Python 3.8+ (stdlib only), a running Brave browser. Finds Brave in
-`PATH`, `/usr/bin`, Flatpak, or Snap locations. Easy to point at another
-Chromium browser by editing `brave_command()`.
+`PATH`, `/usr/bin`, Flatpak, Snap, or as AUR's `brave-origin`. Easy to point at
+another Chromium browser by editing `brave_command()`.
 
 Stats persist in `~/.local/state/trashpanda/history.json` — lifetime queries,
-per-engine breakdown, sessions, and timestamps rendered as a terminal
-dashboard after every action.
+per-engine breakdown, sessions, timestamps, and the recency window — rendered
+as a terminal dashboard after every action.
+
+## Quiet hours
+
+TrashPanda keeps a human schedule: nothing runs outside **07:00–22:00** local
+time. Launched at 3 a.m., it hibernates until morning rather than browsing at
+an hour no real cheapskate would. Pauses and naps are truncated at the 22:00
+curfew, and a day that can't fit all its sessions before curfew ends politely
+rather than sneaking over the boundary. Adjust `AWAKE_START_HOUR` /
+`AWAKE_END_HOUR` at the top of the script to match your actual rhythm.
+`--fast` disables quiet hours for testing.
+
+## Run it forever
+
+Two ways to keep the raccoon fed around the clock:
+
+**Simple:**
+
+```bash
+./trashpanda.py --forever
+```
+
+Each day runs its sessions inside awake hours, then prints
+`[night] day N complete — hibernating N min` and sleeps until 07:00. Repeat
+forever, or Ctrl-C to shut down cleanly. Memory footprint is a rounding error;
+the only state is the JSON stats file.
+
+**Recommended: systemd user service** (survives reboots, auto-restarts on
+crash, logs to journald). A ready-made unit ships in the repo:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp trashpanda.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now trashpanda.service
+```
+
+Check on it:
+
+```bash
+systemctl --user status trashpanda.service   # is it alive
+journalctl --user -u trashpanda -f           # live log stream
+```
+
+Stop it with `systemctl --user stop trashpanda.service`; disable with
+`systemctl --user disable trashpanda.service`.
 
 ## Scope — what it does NOT touch
 
@@ -83,8 +151,8 @@ history, ad IDs, inferred interests). It deliberately cannot affect:
 ## Fair-use limits baked in
 
 Randomized human-rhythm pauses, 3 sessions/day of 5–8 searches each,
-45–160-minute naps between sessions, and a hard per-session tab budget.
-Noisy by design; polite about it.
+45–160-minute naps between sessions, quiet hours with an overnight curfew, and
+a hard per-session tab budget. Noisy by design; polite about it.
 
 ## Legal
 
