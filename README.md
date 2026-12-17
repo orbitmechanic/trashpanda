@@ -9,7 +9,11 @@ while your actual life stays untouched.
 
 It was inspired by watching an influencer ship a similar tool (FrankOS) as a
 closed, unsigned macOS-only binary — and deciding the idea deserved an open,
-system-agnostic, plain-Python version you can read before you run.
+system-agnostic, plain-Python version you can read before you run. Credit
+where due: the idea is Chris the Producer's.
+
+- FrankOS announcement video: <https://www.youtube.com/watch?v=1PLPBU5DYVk>
+- FrankOS / Chris the Producer's site: <https://christheproducer.com/>
 
 ## How it works
 

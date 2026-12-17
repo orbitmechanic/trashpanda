@@ -17,6 +17,7 @@ Usage:
     ./trashpanda.py --personality cheapskate
     ./trashpanda.py --forever     # run every day, hibernate overnight
     ./trashpanda.py --browser firefox   # pick a specific browser
+    ./trashpanda.py --stats       # show lifetime dashboard, run nothing
 """
 
 import argparse
@@ -512,16 +513,20 @@ class Stats:
         self.data["last_session_actions"] = n_actions
 
 
-def render_dashboard(stats, session_plan, idx, tab_count, dry=False):
+def render_dashboard(stats, session_plan, idx, tab_count, dry=False,
+                     stats_only=False):
     """Text dashboard redrawn after every action."""
     term_width = 72
     line = "=" * term_width
 
     label = "PLANNED" if dry else "LIVE"
     print("\n" + line)
-    print(f" TRASHPANDA — session {stats.data['sessions'] + 1} {'DRY-RUN' if dry else label}")
-    print(f" personality : cheapskate")
-    print(f" action {idx:>2} / {len(session_plan)}  |  session tabs: {tab_count}/{MAX_TABS_PER_SESSION}")
+    if stats_only:
+        print(f" TRASHPANDA — lifetime totals  |  personality: cheapskate")
+    else:
+        print(f" TRASHPANDA — session {stats.data['sessions'] + 1} {'DRY-RUN' if dry else label}")
+        print(f" personality : cheapskate")
+        print(f" action {idx:>2} / {len(session_plan)}  |  session tabs: {tab_count}/{MAX_TABS_PER_SESSION}")
     print(line)
     d = stats.data
     print(f" lifetime queries : {d['queries_total']:>7,}")
@@ -879,6 +884,8 @@ def main():
     ap.add_argument("--engine", default=None,
                     choices=["google", "bing", "duckduckgo"],
                     help="lock all searches to one engine")
+    ap.add_argument("--stats", action="store_true",
+                    help="print the lifetime dashboard and exit")
     ap.add_argument("--browser", default=None,
                     help="browser binary/name to drive (default: the OS default browser)")
     ap.add_argument("--forever", action="store_true",
@@ -892,6 +899,14 @@ def main():
               "death of the universe. Pick one.")
         sys.exit(1)
 
+    if args.stats:
+        print("=" * 72)
+        print(" TRASHPANDA v0.5 — lifetime dashboard")
+        print("=" * 72)
+        print(f" state file : {STATE_FILE}")
+        render_dashboard(Stats(STATE_FILE), [], 0, 0, dry=False, stats_only=True)
+        sys.exit(0)
+
     global PAUSE_RANGE_SEC
     if args.fast:
         PAUSE_RANGE_SEC = (2, 6)
@@ -904,7 +919,7 @@ def main():
     sessions_today = args.sessions if args.sessions is not None else DEFAULT_SESSIONS_PER_DAY
 
     print("=" * 72)
-    print(" TRASHPANDA v0.4 — turning your ad profile into yard-sale confetti")
+    print(" TRASHPANDA v0.5 — turning your ad profile into yard-sale confetti")
     print("=" * 72)
     print(f" state file : {STATE_FILE}")
 

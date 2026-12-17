@@ -4,66 +4,208 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TrashPanda — cheapskate search data poisoner</title>
-<meta name="description" content="An open, plain-Python search data poisoner that drives your real browser to tank your value to advertisers. Generative vocabulary, quiet hours, and a run-forever mode.">
+<meta name="description" content="An open, plain-Python search data poisoner that drives your real browser to tank your value to advertisers. Any browser, generative vocabulary, quiet hours, run-forever mode.">
 <style>
   :root{
-    --bg:#0b0d10; --panel:#12151a; --ink:#e8e6df; --dim:#9aa0aa;
+    --bg:#0a0c12; --panel:#12151d; --ink:#e8e6df; --dim:#9aa0aa;
     --accent:#6d4aff; --green:#3fb27f; --line:#232830;
+    --gold:#d4af37; --gold-soft:#c9a227; --deco-line:rgba(212,175,55,.35);
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);
        font:16px/1.65 ui-monospace,'JetBrains Mono','Fira Code',Menlo,Consolas,monospace;}
-  .wrap{max-width:880px;margin:0 auto;padding:48px 24px 80px}
-  header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:36px}
-  .kicker{color:var(--accent);letter-spacing:.18em;text-transform:uppercase;font-size:.78rem;margin:0 0 10px}
-  h1{font-size:clamp(1.6rem,4vw,2.4rem);margin:0 0 8px;line-height:1.2}
-  .sub{color:var(--dim);margin:0 0 18px;max-width:60ch}
+  .wrap{max-width:900px;margin:0 auto;padding:40px 24px 80px}
+
+  /* ---- art deco frame around the whole page ---- */
+  .deco-frame{border:1px solid var(--deco-line);outline:1px solid rgba(212,175,55,.14);
+       outline-offset:6px;padding:34px 26px 44px;position:relative}
+  .corner{position:absolute;width:26px;height:26px;border:1px solid var(--gold);}
+  .corner.tl{top:8px;left:8px;border-right:none;border-bottom:none}
+  .corner.tr{top:8px;right:8px;border-left:none;border-bottom:none}
+  .corner.bl{bottom:8px;left:8px;border-right:none;border-top:none}
+  .corner.br{bottom:8px;right:8px;border-left:none;border-top:none}
+
+  header{border-bottom:1px solid var(--deco-line);padding-bottom:26px;margin-bottom:8px;text-align:center}
+  .kicker{color:var(--gold);letter-spacing:.3em;text-transform:uppercase;font-size:.75rem;margin:0 0 12px}
+  h1{font-size:clamp(1.7rem,4vw,2.5rem);margin:6px 0 8px;line-height:1.15;
+     letter-spacing:.08em;text-transform:uppercase}
+  .h1-rule{display:flex;align-items:center;gap:12px;justify-content:center;margin:10px 0 14px}
+  .h1-rule::before,.h1-rule::after{content:"";height:1px;width:min(180px,30vw);
+     background:linear-gradient(90deg,transparent,var(--gold));}
+  .h1-rule::after{background:linear-gradient(90deg,var(--gold),transparent)}
+  .diamond{color:var(--gold);font-size:.8rem}
+  .sub{color:var(--dim);margin:0 auto 16px;max-width:62ch}
   .badges span{display:inline-block;border:1px solid var(--line);border-radius:999px;
-       padding:3px 12px;margin:4px 6px 0 0;font-size:.78rem;color:var(--dim)}
-  .badges .live{color:var(--green);border-color:var(--green)}
-  section{margin:36px 0}
-  h2{font-size:1.05rem;color:var(--accent);margin:0 0 14px}
+       padding:3px 12px;margin:4px 5px 0 0;font-size:.76rem;color:var(--dim)}
+  .badges .live{color:var(--gold);border-color:var(--gold)}
+  .badges .accent{color:#b9a6ff;border-color:var(--accent)}
+
+  /* ---- hero raccoon ---- */
+  .hero{display:flex;justify-content:center;margin:6px 0 20px}
+  .hero svg{width:min(340px,80vw);height:auto;display:block}
+  .rays{transform-origin:170px 150px;animation:spin 100s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .eyelid{transform-origin:center 108px;transform:scaleY(0);animation:blink 7s infinite}
+  .eyelid.r{transform-origin:center 104px}
+  @keyframes blink{0%,92%,100%{transform:scaleY(0)}95%,97%{transform:scaleY(1)}}
+  .tail{transform-origin:250px 262px;animation:wag 6s ease-in-out infinite alternate}
+  @keyframes wag{from{transform:rotate(-3deg)}to{transform:rotate(4deg)}}
+  @media (prefers-reduced-motion:reduce){
+    .rays,.eyelid,.tail{animation:none}
+  }
+
+  section{margin:34px 0}
+  h2{font-size:1rem;color:var(--gold);margin:0 0 16px;letter-spacing:.22em;
+     text-transform:uppercase;display:flex;align-items:center;gap:12px}
+  h2::before,h2::after{content:"✦";font-size:.7rem;color:var(--gold-soft);opacity:.7}
+  h2::after{margin-left:auto;opacity:.35}
   p{margin:0 0 14px;max-width:72ch}
   ul,ol{padding-left:22px;max-width:70ch}
   li{margin:6px 0}
-  a{color:var(--accent)}
+  a{color:#b9a6ff}
+  a.goldlink{color:var(--gold)}
   pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;
       padding:16px 18px;overflow-x:auto;font-size:.88rem;line-height:1.55}
   code{color:#c9b8ff}
   .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:18px 0}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
-  .card h3{margin:0 0 6px;font-size:.95rem}
-  .card p{margin:0;color:var(--dim);font-size:.88rem}
-  .console{background:#000;border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;
+        transition:border-color .25s,box-shadow .25s}
+  .card:hover{border-color:var(--deco-line);box-shadow:0 0 18px rgba(212,175,55,.08)}
+  .card h3{margin:0 0 6px;font-size:.93rem;letter-spacing:.04em}
+  .card p{margin:0;color:var(--dim);font-size:.87rem}
+  .console{background:#000;border:1px solid var(--deco-line);border-radius:10px;padding:14px 16px;
       font-size:.8rem;color:#9fd6a8;overflow-x:auto;white-space:pre}
   .console .c{color:#5b6270}
   .dash{background:var(--panel);border:1px solid var(--line);border-radius:10px;
       padding:14px 18px;font-size:.85rem;overflow-x:auto;white-space:pre;color:var(--ink)}
-  .btnrow{margin:18px 0 6px}
-  .btn{display:inline-block;padding:10px 18px;margin:4px 8px 4px 0;border-radius:8px;
-       text-decoration:none;font-size:.9rem;border:1px solid var(--accent)}
-  .btn.primary{background:var(--accent);color:#fff;font-weight:600}
-  .btn.primary:hover{filter:brightness(1.1)}
-  .btn.ghost{color:var(--accent)}
-  .btn.ghost:hover{background:rgba(109,74,255,.12)}
-  .newflag{color:var(--green);font-size:.75rem;border:1px solid var(--green);
-       border-radius:999px;padding:1px 9px;margin-left:8px;vertical-align:middle}
-  footer{border-top:1px solid var(--line);margin-top:56px;padding-top:22px;
-      color:var(--dim);font-size:.8rem}
+  .btnrow{margin:18px 0 6px;text-align:center}
+  .btn{display:inline-block;padding:11px 20px;margin:4px 8px 4px 0;border-radius:8px;
+       text-decoration:none;font-size:.9rem;border:1px solid var(--gold)}
+  .btn.primary{background:var(--gold);color:#14110a;font-weight:700;letter-spacing:.04em}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.ghost{color:var(--gold)}
+  .btn.ghost:hover{background:rgba(212,175,55,.1)}
+  .newflag{color:var(--green);font-size:.72rem;border:1px solid var(--green);
+       border-radius:999px;padding:1px 9px;margin-left:8px;vertical-align:middle;
+       letter-spacing:.05em}
+  .credit{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}
+  .credit .card{flex:1 1 260px}
+  footer{border-top:1px solid var(--deco-line);margin-top:52px;padding-top:22px;
+      color:var(--dim);font-size:.8rem;text-align:center}
+  .footer-rule{display:flex;align-items:center;gap:10px;justify-content:center;margin:0 0 16px}
+  .footer-rule::before,.footer-rule::after{content:"";height:1px;width:min(140px,25vw);
+     background:linear-gradient(90deg,transparent,var(--deco-line))}
+  .footer-rule::after{background:linear-gradient(90deg,var(--deco-line),transparent)}
 </style>
 </head>
 <body>
 <div class="wrap">
+<div class="deco-frame">
+  <span class="corner tl"></span><span class="corner tr"></span>
+  <span class="corner bl"></span><span class="corner br"></span>
 
 <header>
-  <p class="kicker">Station dock · Applications</p>
-  <h1>TrashPanda 🦝</h1>
+  <p class="kicker">Gallifrey Station · Applications Dock</p>
+
+  <!-- ====== art deco trash panda, flat geometric, animated ====== -->
+  <div class="hero" aria-hidden="true">
+  <svg viewBox="0 0 340 330" role="img" aria-label="Art deco raccoon emblem">
+    <!-- rotating sunburst -->
+    <g class="rays" opacity=".5">
+      <g fill="none" stroke="#d4af37" stroke-width="1.4">
+        <line x1="170" y1="150" x2="170" y2="-90"/>
+        <line x1="170" y1="150" x2="410" y2="150"/>
+        <line x1="170" y1="150" x2="170" y2="390"/>
+        <line x1="170" y1="150" x2="-70" y2="150"/>
+        <line x1="170" y1="150" x2="340" y2="-20"/>
+        <line x1="170" y1="150" x2="0"  y2="-20"/>
+        <line x1="170" y1="150" x2="340" y2="320"/>
+        <line x1="170" y1="150" x2="0"  y2="320"/>
+        <line x1="170" y1="150" x2="280" y2="40"/>
+        <line x1="170" y1="150" x2="60"  y2="40"/>
+        <line x1="170" y1="150" x2="280" y2="260"/>
+        <line x1="170" y1="150" x2="60"  y2="260"/>
+      </g>
+      <circle cx="170" cy="150" r="128" fill="none" stroke="#6d4aff" stroke-width="1" opacity=".6"/>
+      <circle cx="170" cy="150" r="112" fill="none" stroke="#d4af37" stroke-width="1" opacity=".4"
+              stroke-dasharray="3 9"/>
+    </g>
+
+    <!-- stepped deco pedestal -->
+    <g fill="none" stroke="#d4af37" stroke-width="1.2">
+      <path d="M100 306 h140 M112 294 h116 M126 282 h88"/>
+    </g>
+
+    <!-- striped deco tail (right side, wagging) -->
+    <g class="tail">
+      <path d="M246 262 q46 -10 54 -52 q6 -34 -18 -52"
+            fill="none" stroke="#3a3f4a" stroke-width="26" stroke-linecap="round"/>
+      <path d="M246 262 q46 -10 54 -52 q6 -34 -18 -52"
+            fill="none" stroke="#6d4aff" stroke-width="26" stroke-linecap="round"
+            stroke-dasharray="10 18"/>
+      <path d="M246 262 q46 -10 54 -52 q6 -34 -18 -52"
+            fill="none" stroke="#d4af37" stroke-width="2" stroke-dasharray="10 18"/>
+    </g>
+
+    <!-- ears -->
+    <path d="M96 84 L120 34 L146 78 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="2"/>
+    <path d="M108 72 L121 48 L134 71 Z" fill="#6d4aff"/>
+    <path d="M244 84 L220 34 L194 78 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="2"/>
+    <path d="M232 72 L219 48 L206 71 Z" fill="#6d4aff"/>
+
+    <!-- head -->
+    <path d="M170 66
+             C 118 66 92 96 92 138
+             C 92 186 126 216 170 216
+             C 214 216 248 186 248 138
+             C 248 96 222 66 170 66 Z"
+          fill="#2e3340" stroke="#d4af37" stroke-width="2.5"/>
+
+    <!-- cheek ruff wedges (deco scallop) -->
+    <path d="M92 152 L76 166 L98 170 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="1.5"/>
+    <path d="M248 152 L264 166 L242 170 Z" fill="#3a3f4a" stroke="#d4af37" stroke-width="1.5"/>
+
+    <!-- eye mask band -->
+    <path d="M104 116 C 132 100 150 104 170 106 C 190 104 208 100 236 116
+             C 230 142 210 148 192 140 C 180 134 178 130 170 130
+             C 162 130 160 134 148 140 C 130 148 110 142 104 116 Z"
+          fill="#171a21" stroke="#d4af37" stroke-width="1.5"/>
+
+    <!-- eyes (white almonds + pupils + blinking lids) -->
+    <ellipse cx="140" cy="122" rx="17" ry="12" fill="#f2efe6"/>
+    <ellipse cx="200" cy="122" rx="17" ry="12" fill="#f2efe6"/>
+    <circle cx="143" cy="123" r="5.5" fill="#171a21"/>
+    <circle cx="203" cy="123" r="5.5" fill="#171a21"/>
+    <rect class="eyelid" x="121" y="106" width="38" height="24" fill="#2e3340"/>
+    <rect class="eyelid r" x="181" y="102" width="38" height="24" fill="#2e3340"/>
+
+    <!-- snout: deco V -->
+    <path d="M170 150 L182 166 L170 178 L158 166 Z" fill="#d4af37"/>
+    <path d="M170 178 L170 196" stroke="#d4af37" stroke-width="2"/>
+    <path d="M150 196 Q170 208 190 196" fill="none" stroke="#d4af37" stroke-width="2"/>
+    <!-- whiskers -->
+    <g stroke="#9aa0aa" stroke-width="1.3" opacity=".75">
+      <line x1="148" y1="168" x2="112" y2="162"/>
+      <line x1="148" y1="174" x2="114" y2="180"/>
+      <line x1="192" y1="168" x2="228" y2="162"/>
+      <line x1="192" y1="174" x2="226" y2="180"/>
+    </g>
+
+    <!-- brow crest: deco chevron -->
+    <path d="M136 88 L170 74 L204 88" fill="none" stroke="#d4af37" stroke-width="2"/>
+    <path d="M146 94 L170 84 L194 94" fill="none" stroke="#6d4aff" stroke-width="2"/>
+  </svg>
+  </div>
+
+  <div class="h1-rule"><span class="diamond">◆</span></div>
+  <h1>TrashPanda</h1>
   <p class="sub">A search data poisoner that drives your <em>real</em> browser, making your ad profile
   look like an obsessive cheapskate — worthless to advertisers, harmless to you.</p>
   <div class="badges">
-    <span class="live">● v0.3 — generative vocabulary</span>
+    <span class="live">● v0.5 — any browser · --stats</span>
     <span>Python 3 · stdlib only</span>
-    <span>Any browser (OS default)</span>
+    <span class="accent">Chrome · Brave · Safari · Edge · Firefox</span>
+    <span>No automation flags</span>
     <span>Quiet hours</span>
     <span>Run-forever mode</span>
     <span>Apache-2.0</span>
@@ -71,12 +213,28 @@
 </header>
 
 <div class="btnrow">
-  <a class="btn primary" href="https://github.com/orbitmechanic/trashpanda/archive/refs/heads/main.zip">⬇ Download everything (ZIP)</a>
-  <a class="btn ghost" href="https://github.com/orbitmechanic/trashpanda">Source on GitHub →</a>
+  <a class="btn primary" href="https://github.com/orbitmechanic/trashpanda/archive/refs/heads/main.zip">⬇ Download Everything</a>
+  <a class="btn ghost" href="https://github.com/orbitmechanic/trashpanda">Source Repository →</a>
 </div>
 
 <section>
-  <h2>Quick start <span class="newflag">3 commands</span></h2>
+  <h2>Credit &amp; Inspiration</h2>
+  <p>The idea for this class of tool belongs to <strong>Chris the Producer</strong>, who built
+  FrankOS and announced it as a data-broker killer. TrashPanda is an independent, open-source
+  rewrite in plain Python — a different codebase, but the concept is his, and the borrow is
+  acknowledged with gratitude.</p>
+  <div class="credit">
+    <div class="card"><h3>▶ FrankOS announcement video</h3>
+      <p><a class="goldlink" href="https://www.youtube.com/watch?v=1PLPBU5DYVk">“We built an application to DESTROY the data broker industry”</a> — Chris the Producer, on YouTube.</p></div>
+    <div class="card"><h3>◆ Chris the Producer</h3>
+      <p><a class="goldlink" href="https://christheproducer.com/">christheproducer.com</a> — the site behind FrankOS.</p></div>
+  </div>
+  <p>If you find TrashPanda useful, the polite thing — and the right thing — is to also
+  check out his work.</p>
+</section>
+
+<section>
+  <h2>Quick Start</h2>
   <pre><code>unzip trashpanda-main.zip && cd trashpanda-main
 ./trashpanda.py --dry-run     # see the plan, open nothing
 ./trashpanda.py               # ...then let the raccoon loose (opens tabs!)</code></pre>
@@ -91,18 +249,10 @@
 </section>
 
 <section>
-  <h2>Why this exists</h2>
-  <p>An influencer shipped a tool like this (FrankOS) as a closed, unsigned, macOS-only
-  binary. Good idea, wrong packaging. TrashPanda is the open rewrite: one plain-Python
-  file, no dependencies, runs in any shell on any OS, and you can read every line
-  before you trust it with your browser.</p>
-</section>
-
-<section>
-  <h2>The trick: no automation</h2>
+  <h2>The Trick: No Automation</h2>
   <p>Modern Chromium refuses automation hooks against your real, logged-in profile —
   so this tool doesn't automate anything. It opens each search as an ordinary
-  <strong>browser tab</strong> in your already-running Brave, piggy-backing on your
+  <strong>browser tab</strong> in your already-running browser, piggy-backing on your
   real fingerprint, cookies, and advertising ID:</p>
   <ul>
     <li>No Selenium, no CDP, no <code>navigator.webdriver</code> — zero automation signature</li>
@@ -113,13 +263,19 @@
 </section>
 
 <section>
-  <h2>What's new in v0.3 <span class="newflag">updated</span></h2>
+  <h2>What v0.5 Brings</h2>
   <div class="grid">
+    <div class="card"><h3>Any browser, any platform</h3><p>Queries the host OS for the default
+      browser first (xdg-settings on Linux, <code>open</code> on macOS, the Windows http
+      association), then falls back through the usual suspects and a derivative scan.
+      <code>--stats</code>-checked, wrapper-launcher-proof.</p></div>
+    <div class="card"><h3>Stand-alone stats</h3><p><code>./trashpanda.py --stats</code> prints the
+      lifetime dashboard — queries, per-engine split, sessions, tabs — and exits. Peek at the
+      raccoon's work without spawning a single tab.</p></div>
     <div class="card"><h3>Generative mad-libs queries</h3><p>89 sentence patterns × 13 slot
       vocabularies (19 stores, 42 items, deal methods, communities, failure modes, resale
-      channels…) across 12 weighted "flavors" — deal hunts, bulk buys, thrift crawls, scam
-      checks, unit-price math. Search space: in the trillions. The same pattern never reads
-      the same twice.</p></div>
+      channels…) across 12 weighted "flavors". Search space: in the trillions. The same
+      pattern never reads the same twice.</p></div>
     <div class="card"><h3>Persistent recency guard</h3><p>Every emitted query is remembered
       (last 500, saved with your stats, surviving restarts). No exact query repeats within
       that window — roughly ten weeks of guaranteed-fresh searches at default cadence.</p></div>
@@ -133,13 +289,13 @@
 </section>
 
 <section>
-  <h2>Sample output <span class="newflag">v0.3</span></h2>
+  <h2>Sample Output</h2>
   <div class="console"><span class="c">$</span> ./trashpanda.py --dry-run --actions 3
 <span class="c">==========================================================================</span>
- TRASHPANDA v0.3 — turning your ad profile into yard-sale confetti
+ TRASHPANDA v0.5 — turning your ad profile into yard-sale confetti
 <span class="c">==========================================================================</span>
  state file : /home/you/.local/state/trashpanda/history.json
- browser    : /usr/bin/brave-origin
+ browser    : brave-origin [candidate]
 
 &gt;&gt;&gt; session 1/3 (3 searches + browse wave)
   [1] BROWSE: https://www.coupons.com/
@@ -154,7 +310,7 @@
 </section>
 
 <section>
-  <h2>Run it forever</h2>
+  <h2>Run It Forever</h2>
   <p><strong>Option A — plain and simple:</strong></p>
   <pre><code>./trashpanda.py --forever</code></pre>
   <p>Each day runs 3 sessions of 5–8 searches inside awake hours, then prints
@@ -167,7 +323,8 @@ cp trashpanda.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now trashpanda.service</code></pre>
   <p>Check on it:</p>
-  <pre><code>systemctl --user status trashpanda.service   <span class="c"># is it alive</span>
+  <pre><code>./trashpanda.py --stats                      <span class="c"># lifetime dashboard, no tabs</span>
+systemctl --user status trashpanda.service   <span class="c"># is it alive</span>
 journalctl --user -u trashpanda -f           <span class="c"># live log stream</span></code></pre>
   <p>Stop: <code>systemctl --user stop trashpanda.service</code> ·
   Disable: <code>systemctl --user disable trashpanda.service</code>.
@@ -175,13 +332,14 @@ journalctl --user -u trashpanda -f           <span class="c"># live log stream</
   will double your tab pile.</p>
   <p>All flags: <code>--sessions N</code> (override session count),
   <code>--actions N</code> (actions per session), <code>--engine bing</code>
-  (lock one engine for experiments), <code>--fast</code> (testing only — skips
+  (lock one engine for experiments), <code>--browser NAME</code> (pick the browser),
+  <code>--stats</code> (dashboard only), <code>--fast</code> (testing only — skips
   pauses and quiet hours), <code>--dry-run</code> (plan without tabs).</p>
 </section>
 
 <section>
-  <h2>Lifetime dashboard</h2>
-  <div class="dash">TRASHPANDA — session 4 LIVE  |  personality: cheapskate
+  <h2>Lifetime Dashboard</h2>
+  <div class="dash">TRASHPANDA — lifetime totals  |  personality: cheapskate
 ------------------------------------------------------------------------
  lifetime queries :      23
    google         :       9  [####......]  39%
@@ -190,11 +348,13 @@ journalctl --user -u trashpanda -f           <span class="c"># live log stream</
  browse visits    :       8
  sessions run     :       4
  tabs opened (all):      31
+ first run        : 2026-12-16T22:39:15
+ last run         : 2026-12-17T21:12:03
 ------------------------------------------------------------------------</div>
 </section>
 
 <section>
-  <h2>Tuning the persona (guess-and-check)</h2>
+  <h2>Tuning the Persona</h2>
   <p>Run sessions, snapshot your <a href="https://myadcenter.google.com">Google My Ad
   Center</a> interests, wait a week or two, snapshot again, and watch which categories
   drift. Tune the word lists in <code>LEXICON</code> and patterns in <code>PATTERNS</code>
@@ -204,7 +364,7 @@ journalctl --user -u trashpanda -f           <span class="c"># live log stream</
 </section>
 
 <section>
-  <h2>What it cannot touch (by design)</h2>
+  <h2>What It Cannot Touch</h2>
   <div class="grid">
     <div class="card"><h3>Credit scores</h3><p>Bureaus never ingest browsing data. Thrifty + 800 FICO is a coherent archetype: hated by advertisers, beloved by lenders.</p></div>
     <div class="card"><h3>Background checks</h3><p>Courthouse and state records don't care what you searched. The poison stays in the ad-tech pipeline.</p></div>
@@ -213,11 +373,15 @@ journalctl --user -u trashpanda -f           <span class="c"># live log stream</
 </section>
 
 <footer>
+  <div class="footer-rule"><span class="diamond">◆ ◆ ◆</span></div>
   Part of the <a href="https://orbitmechanic.github.io/">Gallifrey Station</a> Applications fleet.
+  Concept credit: <a href="https://www.youtube.com/watch?v=1PLPBU5DYVk">FrankOS</a> by
+  <a href="https://christheproducer.com/">Chris the Producer</a>.
   Apache-2.0. A privacy countermeasure experiment — you are responsible for
   complying with the terms of service of any site it visits.
 </footer>
 
+</div>
 </div>
 </body>
 </html>
