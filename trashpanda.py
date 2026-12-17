@@ -16,6 +16,7 @@ Usage:
     ./trashpanda.py --sessions 5    # override session count
     ./trashpanda.py --personality cheapskate
     ./trashpanda.py --forever     # run every day, hibernate overnight
+    ./trashpanda.py --browser firefox   # pick a specific browser
 """
 
 import argparse
@@ -550,34 +551,226 @@ def render_action(action, num):
 # Browser driver
 # ----------------------------------------------------------------------------
 
-def brave_command():
-    """Locate Brave, honoring common binary names and distro paths."""
-    for name in ("brave", "brave-browser", "brave-browser-stable",
-                 "com.brave.Browser", "brave-origin"):
-        p = shutil.which(name)
-        if p:
-            return p
-    for path in ("/usr/bin/brave", "/usr/bin/brave-browser",
-                 "/var/lib/flatpak/app/com.brave.Browser/current/active/export/bin/com.brave.Browser",
-                 "/snap/bin/brave"):
-        if os.path.exists(path):
-            return path
+# ----------------------------------------------------------------------------
+# Browser discovery: honor the OS default first, then the usual suspects
+# (Chrome, Brave, Safari, Edge, Firefox) and assume everything else is a
+# derivative whose binary name contains one of those stems.
+# ----------------------------------------------------------------------------
+
+KNOWN_STEMS = ("brave", "chrome", "chromium", "edge", "msedge", "firefox",
+               "safari", "vivaldi", "opera", "epiphany", "falkon", "iridium",
+               "librewolf", "waterfox", "ungoogled", "arc")
+
+CANDIDATE_NAMES = [
+    "brave", "brave-browser", "brave-browser-stable", "com.brave.Browser",
+    "brave-origin",                    # AUR Brave Origin
+    "google-chrome", "google-chrome-stable", "chrome", "com.google.Chrome",
+    "chromium", "chromium-browser", "org.chromium.Chromium",
+    "microsoft-edge", "microsoft-edge-stable", "com.microsoft.Edge",
+    "firefox", "vivaldi", "vivaldi-stable", "opera", "epiphany",
+]
+
+MAC_APPS = [
+    ("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser", "Brave"),
+    ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "Chrome"),
+    ("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "Edge"),
+    ("/Applications/Chromium.app/Contents/MacOS/Chromium", "Chromium"),
+    ("/Applications/Firefox.app/Contents/MacOS/firefox", "Firefox"),
+    ("/Applications/Vivaldi.app/Contents/MacOS/Vivaldi", "Vivaldi"),
+    ("/Applications/Opera.app/Contents/MacOS/Opera", "Opera"),
+    ("/Applications/Safari.app/Contents/MacOS/Safari", "Safari"),
+]
+
+WIN_BROWSERS = [
+    (r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe", "Brave"),
+    (r"C:\Program Files\Google\Chrome\Application\chrome.exe", "Chrome"),
+    (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "Edge"),
+    (r"C:\Program Files\Mozilla Firefox\firefox.exe", "Firefox"),
+]
+
+# Last-resort derivative scan: skip helper binaries that merely share a stem.
+HELPER_NAMES = ("sandbox", "crashpad", "crash", "helper", "shell", "daemon",
+                "dbus", "gpu", "renderer", "utility")
+
+
+def _derivative_scan():
+    """Find executables in bin dirs whose names contain a known stem."""
+    for d in ("/usr/bin", "/usr/local/bin", "/opt/bin"):
+        try:
+            entries = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for entry in entries:
+            low = entry.lower()
+            if any(stem in low for stem in KNOWN_STEMS) and \
+               not any(h in low for h in HELPER_NAMES):
+                p = os.path.join(d, entry)
+                if os.path.isfile(p) and os.access(p, os.X_OK):
+                    return p
     return None
 
 
-def open_tab(cmd, url):
-    """Spawn a new tab in the user's running Brave. Non-fatal if it fails."""
+# Binaries that are themselves generic URL launchers rather than browsers.
+# Resolving the desktop default to one of these causes handoff loops (e.g.
+# Omarchy's omarchy-browser.desktop Exec= points back at its own wrapper).
+WRAPPER_LAUNCHERS = ("omarchy-launch-browser", "xdg-open", "xdg-www",
+                     "gio", "kde-open", "gnome-open", "wiki-login")
+
+
+def _xdg_default_browser():
+    """Linux: resolve the desktop environment's default browser to a binary."""
+    if shutil.which("xdg-settings") is None:
+        return None
     try:
-        # Existing Brave instance captures this and opens a tab; the
-        # subprocess exits immediately, it doesn't spawn a second browser.
-        subprocess.Popen([cmd, url], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
+        out = subprocess.run(["xdg-settings", "get", "default-web-browser"],
+                             capture_output=True, text=True, timeout=5)
+        desktop_id = out.stdout.strip()
+        if not desktop_id:
+            return None
+        # Fast path: desktop id maps to a PATH binary ("brave-origin.desktop")
+        stem = desktop_id[:-8] if desktop_id.endswith(".desktop") else desktop_id
+        w = shutil.which(stem) or shutil.which(stem.lower())
+        if w:
+            return None if w in WRAPPER_LAUNCHERS else w
+        # Otherwise read Exec= out of the .desktop file
+        import shlex
+        for d in (Path.home() / ".local" / "share" / "applications",
+                  Path("/usr/local/share/applications"),
+                  Path("/usr/share/applications")):
+            f = d / desktop_id
+            if not f.exists():
+                continue
+            for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("Exec="):
+                    for tok in shlex.split(line[5:].strip()):
+                        if "%" in tok:
+                            continue
+                        # A wrapper pointing back at a generic launcher (or at
+                        # itself) would swallow the URL — reject and fall
+                        # through to the candidate scan instead.
+                        base = os.path.basename(tok)
+                        if base in WRAPPER_LAUNCHERS:
+                            return None
+                        if "/" in tok:
+                            return tok if os.path.exists(tok) else None
+                        w = shutil.which(tok)
+                        if w:
+                            return w
+                    break
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return None
+
+
+def _win_default_browser_name():
+    """Windows: read the UserChoice ProgId for the http association."""
+    try:
+        out = subprocess.run(
+            ["reg", "query",
+             r"HKCU\Software\Microsoft\Windows\Shell\Associations"
+             r"\UrlAssociations\http\UserChoice", "/v", "ProgId"],
+            capture_output=True, text=True, timeout=5)
+        m = re.search(r"ProgId\s+REG_SZ\s+(\S+)", out.stdout)
+        if not m:
+            return None
+        pid = m.group(1).lower()
+        for stem, pretty in (("chrome", "Chrome"), ("brave", "Brave"),
+                             ("edge", "Edge"), ("firefox", "Firefox"),
+                             ("opera", "Opera"), ("vivaldi", "Vivaldi")):
+            if stem in pid:
+                return pretty
+        return m.group(1).replace("HTML", "")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def find_browser(preferred=None):
+    """Resolve a browser to drive.
+
+    Returns (kind, payload, label) or None. Kinds:
+      bin          -> spawn [payload, url]
+      mac_open     -> spawn ["open", url]      (macOS default browser)
+      mac_open_app -> spawn ["open", "-a", payload, url]
+      win_start    -> os.startfile(url)        (Windows default browser)
+      xdg_open     -> spawn ["xdg-open", url]  (Linux fallback)
+    """
+    if preferred and preferred != "default":
+        if os.path.sep in preferred:
+            if os.path.exists(preferred):
+                return ("bin", preferred, f"{Path(preferred).stem} [requested]")
+            print(f"!! browser path {preferred!r} does not exist")
+            return None
+        w = shutil.which(preferred)
+        if w:
+            return ("bin", w, f"{Path(w).stem} [requested]")
+        if sys.platform == "darwin":
+            # open -a accepts app names like "Safari" or "Brave Browser"
+            return ("mac_open_app", preferred, f"{preferred} [requested via open -a]")
+        print(f"!! browser {preferred!r} not found on PATH")
+        return None
+
+    # 1. Whatever the OS itself considers the default browser.
+    if sys.platform == "darwin":
+        return ("mac_open", None, "macOS default browser [os default]")
+    if os.name == "nt":
+        name = _win_default_browser_name() or "Windows default browser"
+        return ("win_start", None, f"{name} [os default]")
+
+    # 2. Linux: desktop-environment default via xdg-settings.
+    b = _xdg_default_browser()
+    if b:
+        return ("bin", b, f"{Path(b).stem} [xdg default]")
+
+    # 3. Candidate scan: the usual suspects on PATH.
+    for name in CANDIDATE_NAMES:
+        w = shutil.which(name)
+        if w:
+            return ("bin", w, f"{Path(w).stem} [candidate]")
+
+    # 4. Known absolute paths (macOS app bundles, Windows Program Files).
+    for path, label in MAC_APPS:
+        if os.path.exists(path):
+            return ("bin", path, f"{label} [app bundle]")
+    for path, label in WIN_BROWSERS:
+        if os.path.exists(path):
+            return ("bin", path, f"{label} [program files]")
+
+    # 5. Assume everything else is a derivative: stem-match bin directories.
+    b = _derivative_scan()
+    if b:
+        return ("bin", b, f"{Path(b).stem} [derivative]")
+
+    # 6. Generic OS launcher as a final fallback.
+    if shutil.which("xdg-open"):
+        return ("xdg_open", None, "system default [xdg-open]")
+    return None
+
+
+def open_tab(browser, url):
+    """Spawn a new tab in the user's running browser. Non-fatal if it fails."""
+    kind, payload = browser[0], browser[1]
+    try:
+        if kind == "bin":
+            subprocess.Popen([payload, url], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        elif kind == "mac_open":
+            subprocess.Popen(["open", url], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        elif kind == "mac_open_app":
+            subprocess.Popen(["open", "-a", payload, url],
+                             stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        elif kind == "win_start":
+            os.startfile(url)  # noqa: attribute exists on Windows only
+        elif kind == "xdg_open":
+            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
         return True
     except OSError:
         return False
 
 
-def spawn_with_pause(cmd, url, action_desc):
+def spawn_with_pause(browser, url, action_desc):
     pause = random.uniform(*PAUSE_RANGE_SEC)
     print(f"      next action in {pause:.0f}s ...", flush=True)
     try:
@@ -585,11 +778,11 @@ def spawn_with_pause(cmd, url, action_desc):
     except KeyboardInterrupt:
         print("\n  interrupted — exiting cleanly.")
         return False
-    ok = open_tab(cmd, url)
+    ok = open_tab(browser, url)
     if ok:
         print(f"      -> tab opened: {action_desc}", flush=True)
     else:
-        print(f"      !! failed to open tab (is Brave running?)", flush=True)
+        print(f"      !! failed to open tab (is the browser running?)", flush=True)
     return ok or True  # keep going even on one failure
 
 
@@ -686,6 +879,8 @@ def main():
     ap.add_argument("--engine", default=None,
                     choices=["google", "bing", "duckduckgo"],
                     help="lock all searches to one engine")
+    ap.add_argument("--browser", default=None,
+                    help="browser binary/name to drive (default: the OS default browser)")
     ap.add_argument("--forever", action="store_true",
                     help="run day cycles indefinitely, hibernating overnight")
     ap.add_argument("--fast", action="store_true",
@@ -709,17 +904,19 @@ def main():
     sessions_today = args.sessions if args.sessions is not None else DEFAULT_SESSIONS_PER_DAY
 
     print("=" * 72)
-    print(" TRASHPANDA v0.3 — turning your ad profile into yard-sale confetti")
+    print(" TRASHPANDA v0.4 — turning your ad profile into yard-sale confetti")
     print("=" * 72)
     print(f" state file : {STATE_FILE}")
 
-    cmd = None
-    if not dry:
-        cmd = brave_command()
-        if not cmd:
-            print("!! Could not find Brave. Install it or run --dry-run first.")
-            sys.exit(1)
-        print(f" browser    : {cmd}")
+    preferred = args.browser or os.environ.get("TRASHPANDA_BROWSER")
+    browser = find_browser(preferred)
+    if browser:
+        suffix = "  (dry run — nothing will open)" if dry else ""
+        print(f" browser    : {browser[2]}{suffix}")
+    elif not dry:
+        print("!! Could not find a browser. Install one, pass --browser NAME,")
+        print("   or set TRASHPANDA_BROWSER, then retry.")
+        sys.exit(1)
 
     # Days then sessions: bursts separated by long naps. Naps are where the
     # profile looks like a person with errands, not a daemon. In --forever
@@ -751,7 +948,7 @@ def main():
                 render_action(action, i)
                 if dry:
                     continue
-                ok = spawn_with_pause(cmd, action["url"],
+                ok = spawn_with_pause(browser, action["url"],
                                       action.get("query") or action.get("url"))
                 tab_count += 1
                 stats.record_action(action)

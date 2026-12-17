@@ -63,8 +63,7 @@
   <div class="badges">
     <span class="live">● v0.3 — generative vocabulary</span>
     <span>Python 3 · stdlib only</span>
-    <span>Drives real Brave tabs</span>
-    <span>No automation flags</span>
+    <span>Any browser (OS default)</span>
     <span>Quiet hours</span>
     <span>Run-forever mode</span>
     <span>Apache-2.0</span>
@@ -81,10 +80,14 @@
   <pre><code>unzip trashpanda-main.zip && cd trashpanda-main
 ./trashpanda.py --dry-run     # see the plan, open nothing
 ./trashpanda.py               # ...then let the raccoon loose (opens tabs!)</code></pre>
-  <p>Requirements: Python 3.8+ (stdlib only — nothing to pip-install) and a running
-  Brave browser. Brave is found automatically in <code>PATH</code>, <code>/usr/bin</code>,
-  Flatpak, Snap, or as AUR's <code>brave-origin</code>. The first run is best done in a
-  small, controlled burst: <code>./trashpanda.py --sessions 1 --actions 3 --fast</code>.</p>
+  <p>Requirements: Python 3.8+ (stdlib only — nothing to pip-install) and <strong>any</strong>
+  browser. It drives whatever your operating system already calls the default —
+  Chrome, Brave, Safari, Edge, Firefox, Chromium, Vivaldi, or anything else — falling
+  back through known locations and a derivative scan. Point it elsewhere with
+  <code>--browser NAME</code>, <code>--browser /path/to/binary</code>, or the
+  <code>TRASHPANDA_BROWSER</code> environment variable. Wrapper launchers that just
+  re-dispatch URLs (like Omarchy's <code>omarchy-launch-browser</code>) are detected and
+  skipped.</p>
 </section>
 
 <section>

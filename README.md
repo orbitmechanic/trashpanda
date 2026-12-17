@@ -81,11 +81,19 @@ accordingly.
 ./trashpanda.py --engine bing  # lock searches to one engine
 ./trashpanda.py --fast         # short pauses + no quiet hours (testing only)
 ./trashpanda.py --forever      # run day cycles indefinitely, hibernating overnight
+./trashpanda.py --browser firefox   # pick a specific browser (default: OS default)
 ```
 
-Requires: Python 3.8+ (stdlib only), a running Brave browser. Finds Brave in
-`PATH`, `/usr/bin`, Flatpak, Snap, or as AUR's `brave-origin`. Easy to point at
-another Chromium browser by editing `brave_command()`.
+Requires: Python 3.8+ (stdlib only) and any browser. By default it drives
+whatever the **operating system considers your default browser** — on Linux via
+`xdg-settings`, on macOS via `open`, on Windows via the http URL association.
+If that fails it falls back to the usual suspects (Chrome, Brave, Safari, Edge,
+Firefox, Chromium, Vivaldi, Opera, Epiphany), known app-bundle and
+Program Files locations, then a stem-scan that treats any other Chromium/Firefox
+derivative as a candidate. Override anytime with `--browser NAME`, `--browser
+/path/to/binary`, or the `TRASHPANDA_BROWSER` environment variable. Wrapper
+launchers (like Omarchy's `omarchy-launch-browser`) are detected and skipped so
+the URL always reaches a real browser.
 
 Stats persist in `~/.local/state/trashpanda/history.json` — lifetime queries,
 per-engine breakdown, sessions, timestamps, and the recency window — rendered
